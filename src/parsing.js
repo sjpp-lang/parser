@@ -11,17 +11,17 @@ const tokenize = (code) => {
             i++
             continue
         }
-        if (syntax.varsNames.test(code[i])) {
-            let name = ''
-            while (syntax.varsNames.test(code[i])) {
-                name += code[i]
-                i++
-            }
-            tokens.push({ type: 'VARIABLE', value: name })
-            continue
-        }
         for (const type of syntax.varCreates) {
             if (code.slice(i, i + type.length) === type) {
+                if (syntax.numRegex.test(code[i + type.length])) {
+                    const numValue = ''
+                    while (syntax.numRegex.test(code[i + type.length + numValue.length])) {
+                        numValue += code[i + type.length]
+                        i += type.length + numValue.length
+                    }
+                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, i + type.length + numValue.length) })
+                    break
+                }
                 tokens.push({ type: 'TYPE', value: type })
                 i += type.length
                 break
@@ -64,6 +64,9 @@ const parse = (code) => {
             current++
         } else if (token.type === 'TYPE') {
             result.push({ type: 'TYPE', value: token.value })
+            current++
+        } else if (token.type === 'TYPE_WITH_NUMBER') {
+            result.push({ type: 'TYPE_WITH_NUMBER', value: token.value })
             current++
         } else if (token.type === 'STRING') {
             result.push({ type: 'STRING', value: token.value })
