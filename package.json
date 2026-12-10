@@ -1,0 +1,20 @@
+{
+  "name": "sjpp-parser",
+  "version": "0.0.0",
+  "description": "parser for sjp++",
+  "homepage": "https://github.com/sjpp-lang/parser#readme",
+  "bugs": {
+    "url": "https://github.com/sjpp-lang/parser/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sjpp-lang/parser.git"
+  },
+  "license": "MIT",
+  "author": "SJP++ Team",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node tests.js"
+  }
+}
