@@ -19,7 +19,7 @@ const varCreates = [
     "sound",
     "base64"
 ]
-
+//also sprite type but it uses other cmd
 const importTitle = "#install"
 
 const comments = [
