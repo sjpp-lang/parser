@@ -8,3 +8,8 @@ const varCreates = [
 ]
 
 const importTitle = "#import"
+
+const comments = [
+    "// ",
+    "# "
+]
