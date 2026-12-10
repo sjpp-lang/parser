@@ -3,30 +3,44 @@ import * as syntax from "./syntax.js"
 const tokenize = (code) => {
     const tokens = []
     let i = 0
-    while (i < code.length) {
-        if (syntax.comments.includes(code[i])) {
-            while (code[i] !== '\n' && i < code.length) {
-                i++
-            }
+    const len = code.length
+
+    while (i < len) {
+        if (code[i] === ' ' || code[i] === '\t' || code[i] === '\n') {
             i++
             continue
         }
-        for (const type of syntax.varCreates) {
-            if (code.slice(i, i + type.length) === type) {
-                if (syntax.numRegex.test(code[i + type.length])) {
-                    let numValue = ''
-                    while (syntax.numRegex.test(code[i + type.length + numValue.length])) {
-                        numValue += code[i + type.length]
-                        i += type.length + numValue.length
-                    }
-                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, i + type.length + numValue.length) })
-                    break
-                }
-                tokens.push({ type: 'TYPE', value: type })
-                i += type.length
+        let skipped = false
+        for (const comment of syntax.comments) {
+            if (code.slice(i, i + comment.length) === comment) {
+                i += comment.length
+                while (i < len && code[i] !== '\n') i++
+                if (i < len && code[i] === '\n') i++
+                skipped = true
                 break
             }
         }
+        if (skipped) continue
+        let matched = false
+        for (const type of syntax.varCreatesSorted) {
+            if (code.slice(i, i + type.length) === type) {
+                let j = i + type.length
+                let tail = ''
+                while (j < len && syntax.numRegex.test(code[j])) {
+                    tail += code[j]
+                    j++
+                }
+                if (tail) {
+                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: type + tail })
+                } else {
+                    tokens.push({ type: 'TYPE', value: type })
+                }
+                i = j
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         const stringMatch = code.slice(i).match(syntax.stringRegex)
         if (stringMatch) {
             tokens.push({ type: 'STRING', value: stringMatch[1] })
@@ -40,12 +54,12 @@ const tokenize = (code) => {
             continue
         }
         if (syntax.numRegex.test(code[i])) {
-            let numValue = ''
-            while (syntax.numRegex.test(code[i])) {
-                numValue += code[i]
+            let num = ''
+            while (i < len && syntax.numRegex.test(code[i])) {
+                num += code[i]
                 i++
             }
-            tokens.push({ type: 'NUMBER', value: numValue })
+            tokens.push({ type: 'NUMBER', value: num })
             continue
         }
         throw new SyntaxError(`Unexpected character: ${code[i]}`)

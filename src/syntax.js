@@ -44,6 +44,9 @@ const stringRegex = /"([^"]+)"/g
 const charRegex = /'([^"]+)'/g
 const numRegex = /^[0-9\.]+$/
 
+
+const varCreatesSorted = [...varCreates].sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     importTitle,
@@ -51,5 +54,6 @@ export {
     varsNames,
     stringRegex,
     charRegex,
-    numRegex
+    numRegex,
+    varCreatesSorted
 }
