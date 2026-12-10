@@ -14,6 +14,8 @@ const varCreates = [
     "bool",
     "list",
     "object",
+    "file",
+    "base64",
 ]
 
 const importTitle = "#install"
