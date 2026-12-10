@@ -10,7 +10,7 @@ const varCreates = [
     "str16"
 ]
 
-const importTitle = "#import"
+const importTitle = "#install"
 
 const comments = [
     "// ",
