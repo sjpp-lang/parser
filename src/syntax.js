@@ -2,22 +2,32 @@ const varCreates = [
     "universal",
     "const",
     "int",
+    "int4",
     "int8",
     "int16",
+    "int24",
     "int32",
+    "int40",
+    "int48",
+    "int56",
     "int64",
     "str",
     "str8",
     "str16",
+    "str24",
     "str32",
-    "int64",
+    "str40",
+    "str48",
+    "str56",
+    "str64",
     "bool",
     "list",
     "object",
     "file",
     "image",
     "sound",
-    "base64"
+    "base64",
+    "char", // analog str8
 ]
 //also sprite type but it uses other cmd
 const importTitle = "#install"
@@ -25,5 +35,14 @@ const importTitle = "#install"
 const comments = [
     "// ", // js, c++
     "# ", // py
-    ": " // assember x86
+    ": ", // assember x86
 ]
+
+const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+export {
+    varCreates,
+    importTitle,
+    comments,
+    varsNames
+}
