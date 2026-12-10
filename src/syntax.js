@@ -1,10 +1,13 @@
 const varCreates = [
-    "let",
-    "var",
+    "universal",
     "const",
     "int",
     "str",
-    "bool"
+    "bool",
+    "list",
+    "object",
+    "str8",
+    "str16"
 ]
 
 const importTitle = "#import"
