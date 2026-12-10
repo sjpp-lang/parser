@@ -14,7 +14,7 @@ const tokenize = (code) => {
         for (const type of syntax.varCreates) {
             if (code.slice(i, i + type.length) === type) {
                 if (syntax.numRegex.test(code[i + type.length])) {
-                    const numValue = ''
+                    let numValue = ''
                     while (syntax.numRegex.test(code[i + type.length + numValue.length])) {
                         numValue += code[i + type.length]
                         i += type.length + numValue.length
