@@ -1,4 +1,4 @@
-const varCreates = [
+const varCreates = [ // будет типо const abc = "def"
     "universal",
     "const",
     "int",
@@ -40,9 +40,16 @@ const comments = [
 
 const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
 
+const stringRegex = /"([^"]+)"/g
+const charRegex = /'([^"]+)'/g
+const numRegex = /^[0-9\.]+$/
+
 export {
     varCreates,
     importTitle,
     comments,
-    varsNames
+    varsNames,
+    stringRegex,
+    charRegex,
+    numRegex
 }
