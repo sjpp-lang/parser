@@ -19,6 +19,7 @@ const varCreates = [
 const importTitle = "#install"
 
 const comments = [
-    "// ",
-    "# "
+    "// ", // js, c++
+    "# ", // py
+    ": " // assember x86
 ]
