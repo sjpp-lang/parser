@@ -2,12 +2,18 @@ const varCreates = [
     "universal",
     "const",
     "int",
+    "int8",
+    "int16",
+    "int32",
+    "int64",
     "str",
+    "str8",
+    "str16",
+    "str32",
+    "int64",
     "bool",
     "list",
     "object",
-    "str8",
-    "str16"
 ]
 
 const importTitle = "#install"
