@@ -1,4 +1,4 @@
-import syntax from syntax.js
+import syntax from "./syntax.js"
 const parser = {}
 
 export default parser
