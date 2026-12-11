@@ -52,37 +52,6 @@ const funcCreates = [ // типо func name(args) {\ncode\n}
     "def",
     "defunc"
 ]
-const types=[ // будет типо const abc = "def"
-    "universal",
-    "const",
-    "int4",
-    "int8",
-    "int16",
-    "int24",
-    "int32",
-    "int40",
-    "int48",
-    "int56",
-    "int64",
-    "int",
-    "str8",
-    "str16",
-    "str24",
-    "str32",
-    "str40",
-    "str48",
-    "str56",
-    "str64",
-    "str",
-    "bool",
-    "list",
-    "object",
-    "file",
-    "image",
-    "sound",
-    "base64",
-    "sprite"
-]
 
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
 
