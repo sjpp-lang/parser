@@ -102,6 +102,8 @@ const tokenize = (code) => {
             continue
         }
         if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
+        if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++' }); i += 2; continue }
+        if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--' }); i += 2; continue }
         if ('=(){};,+-*/%'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
@@ -241,6 +243,18 @@ const parseTokens = (tokens) => {
                 type: 'assign',
                 name: name,
                 value: value
+            })
+        } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '++' || tokens[i + 1].value === '--')) {
+            const name = t.value
+            if (!syntax.varsNames.test(name)) {
+                throw new SyntaxError(`NameError: invalid name: "${name}"`)
+            }
+            const op = tokens[i + 1].value
+            i += 2
+            ast.push({
+                type: 'incdec',
+                name: name,
+                op: op
             })
         } else if (t.type === 'IMPORT') {
             i++
