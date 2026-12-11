@@ -28,6 +28,7 @@ const varCreates = [ // будет типо const abc = "def"
     "sound",
     "base64",
     "char", // analog str8
+    "array" //analog list
 ]
 //also sprite type but it uses other cmd
 const importTitle = "#install" // будет типо #install abc as a
@@ -46,6 +47,7 @@ const numRegex = /^[0-9\.]+$/
 
 
 const varCreatesSorted = [...varCreates].sort((a, b) => b.length - a.length)
+const usefigurebrackets = []
 
 export {
     varCreates,
