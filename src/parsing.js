@@ -140,7 +140,7 @@ const tokenize = (code) => {
         if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
         if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++' }); i += 2; continue }
         if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--' }); i += 2; continue }
-        if ('=(){};,+-*/%!'.includes(code[i])) {
+        if ('=(){};,+-*/%!<>'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
