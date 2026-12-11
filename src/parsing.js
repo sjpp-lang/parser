@@ -169,6 +169,7 @@ const parsePrimary = (tokens, i) => {
 }
 
 const getOp = (t) => {
+    if (!t) return null
     if (t.type === 'SYMBOL' && opPrec[t.value] !== undefined) return t.value
     if (t.type === 'IDENTIFIER' && syntax.mathSyms[t.value] !== undefined) return syntax.mathSyms[t.value]
     return null
