@@ -1,5 +1,5 @@
 import parse from "./parsing.js"
-import syntax from "./syntax.js"
+import * as syntax from "./syntax.js"
 
 const parser = {
     parse,
