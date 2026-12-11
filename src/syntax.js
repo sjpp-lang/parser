@@ -59,7 +59,9 @@ const mathSyms = {
     times: "*",
     divide: "/",
     remainder: "%",
-    power: "**"
+    power: "**",
+    and: "&&",
+    or: "||"
 }
 
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
@@ -94,6 +96,9 @@ const breakKeywordsSorted = [...breakKeywords].sort((a, b) => b.length - a.lengt
 const continueKeywordsSorted = [...continueKeywords].sort((a, b) => b.length - a.length)
 
 
+const notKeywords = ["not", "!"]
+const notKeywordsSorted = [...notKeywords].sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     importTitle,
@@ -115,5 +120,6 @@ export {
     forKeywordsSorted,
     whileKeywordsSorted,
     breakKeywordsSorted,
-    continueKeywordsSorted
+    continueKeywordsSorted,
+    notKeywords
 }

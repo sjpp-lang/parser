@@ -3,6 +3,8 @@ import * as syntax from "./syntax.js"
 const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 
 const opPrec = {
+    "||": -2,
+    "&&": -1,
     "==": 0, "===": 0, "!=": 0, ">": 0, "<": 0, ">=": 0, "<=": 0,
     "+": 1, "-": 1,
     "*": 2, "/": 2, "%": 2,
@@ -106,6 +108,16 @@ const tokenize = (code) => {
         for (const k of syntax.continueKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: 'CONTINUE', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.notKeywords) {
+            if (k === '!' && code.startsWith('!=', i)) continue
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'NOT', value: k })
                 i += k.length
                 matched = true
                 break
@@ -227,6 +239,10 @@ const parsePrimary = (tokens, i) => {
     }
     const t = tokens[i]
 
+    if (t.type === 'NOT') {
+        const [operand, k] = parseExpression(tokens, i + 1, 0)
+        return [{ type: 'NOT', value: operand }, k]
+    }
     if (t.type === 'SYMBOL' && t.value === '-') {
         const [operand, k] = parsePrimary(tokens, i + 1)
         return [{ type: 'UNARY_MINUS', value: operand }, k]
@@ -272,7 +288,7 @@ const getOp = (t) => {
     return null
 }
 
-const parseExpression = (tokens, i, minPrec = 0) => {
+const parseExpression = (tokens, i, minPrec = -2) => {
     let left
     ;[left, i] = parsePrimary(tokens, i)
 
@@ -531,7 +547,7 @@ const parseTokens = (tokens) => {
             const startsValue = nt && (
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'TRUE' || nt.type === 'FALSE' ||
-                nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' ||
+                nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' || nt.type === 'NOT' ||
                 (nt.type === 'SYMBOL' && (nt.value === '-' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
