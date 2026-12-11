@@ -76,6 +76,15 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+        for (const k of syntax.forKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'FOR', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         for (const k of syntax.eventKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: 'EVENT', value: k })
@@ -269,6 +278,44 @@ const findMatchingBrace = (tokens, start) => {
     return end - 1
 }
 
+const findMatchingParen = (tokens, start) => {
+    let depth = 1
+    let end = start + 1
+    while (end < tokens.length && depth > 0) {
+        if (tokens[end].type === 'SYMBOL') {
+            if (tokens[end].value === '(') depth++
+            else if (tokens[end].value === ')') depth--
+        }
+        end++
+    }
+    if (depth !== 0) {
+        throw new SyntaxError(`SyntaxError: missing ")"`)
+    }
+    return end - 1
+}
+
+const splitTopLevel = (tokens) => {
+    const parts = []
+    let start = 0
+    let parenDepth = 0
+    let braceDepth = 0
+    for (let k = 0; k < tokens.length; k++) {
+        const tt = tokens[k]
+        if (tt.type === 'SYMBOL') {
+            if (tt.value === '(') parenDepth++
+            else if (tt.value === ')') parenDepth--
+            else if (tt.value === '{') braceDepth++
+            else if (tt.value === '}') braceDepth--
+            else if (tt.value === ',' && parenDepth === 0 && braceDepth === 0) {
+                parts.push(tokens.slice(start, k))
+                start = k + 1
+            }
+        }
+    }
+    parts.push(tokens.slice(start))
+    return parts
+}
+
 const parseIfStatement = (tokens, i) => {
     i++
     const [cond, j] = parseExpression(tokens, i)
@@ -293,6 +340,38 @@ const parseIfStatement = (tokens, i) => {
         }
     }
     return [{ type: 'if', cond: cond, then: thenBody, else: elseBody }, i]
+}
+
+const parseForStatement = (tokens, i) => {
+    i++
+    expectSymbol(tokens, i, '(')
+    const closeIdx = findMatchingParen(tokens, i)
+    const inner = tokens.slice(i + 1, closeIdx)
+    const parts = splitTopLevel(inner)
+    if (parts.length !== 3) {
+        throw new SyntaxError(`SyntaxError: for expects 3 parts separated by commas, got ${parts.length}`)
+    }
+
+    const init = parts[0].length > 0 ? parseTokens(parts[0]) : []
+
+    let cond = null
+    if (parts[1].length > 0) {
+        const [c, k] = parseExpression(parts[1], 0)
+        if (k < parts[1].length) {
+            throw new SyntaxError(`SyntaxError: unexpected token in for condition`)
+        }
+        cond = c
+    }
+
+    const action = parts[2].length > 0 ? parseTokens(parts[2]) : []
+
+    i = closeIdx + 1
+    expectSymbol(tokens, i, '{')
+    const bodyClose = findMatchingBrace(tokens, i)
+    const body = parseTokens(tokens.slice(i + 1, bodyClose))
+    i = bodyClose + 1
+
+    return [{ type: 'for', init: init, cond: cond, action: action, body: body }, i]
 }
 
 const parseTokens = (tokens) => {
@@ -366,6 +445,10 @@ const parseTokens = (tokens) => {
                 type: 'send',
                 name: name
             })
+        } else if (t.type === 'FOR') {
+            const [node, k] = parseForStatement(tokens, i)
+            i = k
+            ast.push(node)
         } else if (t.type === 'IMPORT') {
             i++
             const module = expectName(tokens, i, syntax.importTitle)
@@ -420,7 +503,7 @@ const parseTokens = (tokens) => {
             }
             const name = tokens[i].value
             if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid function name: "${name}"`)
+                throw new SyntaxError(`NameError: invalid name: "${name}"`)
             }
             const nameWasCall = tokens[i].type === 'FUNC_CALL'
             i++
