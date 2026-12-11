@@ -2,6 +2,13 @@ import * as syntax from "./syntax.js"
 
 const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 
+const opPrec = {
+    "+": 1, "-": 1,
+    "*": 2, "/": 2, "%": 2,
+    "**": 3
+}
+const rightAssoc = new Set(["**"])
+
 const tokenize = (code) => {
     const tokens = []
     let i = 0
@@ -58,7 +65,7 @@ const tokenize = (code) => {
                     tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j) })
                     i = j
                 } else if (isWord) {
-                    // "intx" — не тип, обработает ветка идентификаторов
+                    // пусто
                 } else {
                     tokens.push({ type: 'TYPE', value: type })
                     i += type.length
@@ -94,8 +101,8 @@ const tokenize = (code) => {
             }
             continue
         }
-
-        if ('=(){};,+-'.includes(code[i])) {
+        if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
+        if ('=(){};,+-*/%'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
@@ -128,6 +135,11 @@ const parsePrimary = (tokens, i) => {
     }
     const t = tokens[i]
 
+    if (t.type === 'SYMBOL' && t.value === '-') {
+        const [operand, k] = parsePrimary(tokens, i + 1)
+        return [{ type: 'UNARY_MINUS', value: operand }, k]
+    }
+
     if (t.type === 'STRING' || t.type === 'NUMBER' || t.type === 'CHAR') {
         return [t, i + 1]
     }
@@ -156,37 +168,27 @@ const parsePrimary = (tokens, i) => {
     throw new SyntaxError(`SyntaxError: unsupported value type: ${t.type}`)
 }
 
-const parseExpression = (tokens, i) => {
-    let negated = false
-    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '-') {
-        negated = true
+const getOp = (t) => {
+    if (t.type === 'SYMBOL' && opPrec[t.value] !== undefined) return t.value
+    if (t.type === 'IDENTIFIER' && syntax.mathSyms[t.value] !== undefined) return syntax.mathSyms[t.value]
+    return null
+}
+
+const parseExpression = (tokens, i, minPrec = 1) => {
+    let left
+    ;[left, i] = parsePrimary(tokens, i)
+
+    while (true) {
+        const op = getOp(tokens[i])
+        if (op === null || opPrec[op] < minPrec) break
         i++
-    }
-
-    let node
-    ;[node, i] = parsePrimary(tokens, i)
-    if (negated) {
-        node = { type: 'UNARY_MINUS', value: node }
-    }
-
-    while (i < tokens.length) {
-        const t = tokens[i]
-        let op = null
-        if (t.type === 'SYMBOL' && (t.value === '+' || t.value === '-')) {
-            op = t.value
-            i++
-        } else if (t.type === 'IDENTIFIER' && syntax.mathSyms[t.value]) {
-            op = syntax.mathSyms[t.value]
-            i++
-        } else {
-            break
-        }
+        const nextMin = rightAssoc.has(op) ? opPrec[op] : opPrec[op] + 1
         let right
-        ;[right, i] = parsePrimary(tokens, i)
-        node = { type: 'MATH', op: op, left: node, right: right }
+        ;[right, i] = parseExpression(tokens, i, nextMin)
+        left = { type: 'MATH', op: op, left: left, right: right }
     }
 
-    return [node, i]
+    return [left, i]
 }
 
 const findMatchingBrace = (tokens, start) => {
@@ -247,7 +249,7 @@ const parseTokens = (tokens) => {
             const startsValue = nt && (
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' ||
-                (nt.type === 'SYMBOL' && nt.value === '-')
+                (nt.type === 'SYMBOL' && (nt.value === '-' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
                 const [val, j] = parseExpression(tokens, i)

@@ -58,10 +58,8 @@ const mathSyms = {
     minus: "-",
     times: "*",
     divide: "/",
-    divideWhole: "//",
     remainder: "%",
-    power: "**",
-    tetration: "***"
+    power: "**"
 }
 
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
