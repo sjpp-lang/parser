@@ -30,7 +30,7 @@ const varCreates = [ // будет типо const abc = "def"
     "char", // analog str8
 ]
 //also sprite type but it uses other cmd
-const importTitle = "#install"
+const importTitle = "#install" // будет типо #install abc as a
 
 const comments = [
     "// ", // js, c++
@@ -40,8 +40,8 @@ const comments = [
 
 const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-const stringRegex = /"([^"]+)"/g
-const charRegex = /'([^"]+)'/g
+const stringRegex = /^"([^"]*)"/
+const charRegex = /^'([^']*)'/
 const numRegex = /^[0-9\.]+$/
 
 
