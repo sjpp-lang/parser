@@ -47,7 +47,13 @@ const numRegex = /^[0-9\.]+$/
 
 
 const varCreatesSorted = [...varCreates].sort((a, b) => b.length - a.length)
-const usefigurebrackets = []
+const usefigurebrackets = [
+    "if",
+    "for",
+    "sprite",
+    "begin",
+    "foreach"
+]
 
 export {
     varCreates,
