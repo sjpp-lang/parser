@@ -38,6 +38,15 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+        for (const r of syntax.returnKeywordsSorted) {
+            if (code.startsWith(r, i) && !isWordChar(code[i + r.length] || ' ')) {
+                tokens.push({ type: 'RETURN', value: r })
+                i += r.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         for (const type of syntax.varCreatesSorted) {
             if (code.startsWith(type, i)) {
                 const next = code[i + type.length] || ' '
@@ -86,7 +95,7 @@ const tokenize = (code) => {
             continue
         }
 
-        if ('=(){};,+-*/%'.includes(code[i])) {
+        if ('=(){};,+-'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
@@ -146,6 +155,7 @@ const parsePrimary = (tokens, i) => {
     }
     throw new SyntaxError(`SyntaxError: unsupported value type: ${t.type}`)
 }
+
 const parseExpression = (tokens, i) => {
     let negated = false
     if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '-') {
@@ -229,6 +239,24 @@ const parseTokens = (tokens) => {
                 type: 'import',
                 module: module,
                 as: alias
+            })
+        } else if (t.type === 'RETURN') {
+            i++
+            let value = null
+            const nt = tokens[i]
+            const startsValue = nt && (
+                nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
+                nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' ||
+                (nt.type === 'SYMBOL' && nt.value === '-')
+            )
+            if (startsValue) {
+                const [val, j] = parseExpression(tokens, i)
+                value = val
+                i = j
+            }
+            ast.push({
+                type: 'return',
+                value: value
             })
         } else if (t.type === 'FUNC_CALL') {
             const [callNode, j] = parsePrimary(tokens, i)

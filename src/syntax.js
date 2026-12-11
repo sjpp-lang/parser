@@ -66,6 +66,10 @@ const mathSyms = {
 
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
 
+const returnKeywords = ["return"]
+
+const returnKeywordsSorted = [...returnKeywords].sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     importTitle,
@@ -77,5 +81,7 @@ export {
     varCreatesSorted,
     funcCreates,
     funcCreatesSorted,
-    mathSyms
+    mathSyms,
+    returnKeywords,
+    returnKeywordsSorted
 }
