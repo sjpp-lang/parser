@@ -62,7 +62,7 @@ const tokenize = (code) => {
             continue
         }
 
-        throw new SyntaxError(`Unexpected character: ${code[i]} (position ${i})`)
+        throw new SyntaxError(`ValueError: unexpected ${code[i]} (position ${i})`)
     }
     return tokens
 }
@@ -79,19 +79,19 @@ const parse = (code) => {
             const prefix = t.value
             i++
             if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                throw new SyntaxError(`После "${prefix}" ожидалось имя переменной`)
+                throw new SyntaxError(`SynataxError: expected variable after "${prefix}"`)
             }
             const name = tokens[i].value
             if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`Неверное имя переменной: "${name}"`)
+                throw new SyntaxError(`NameError: invalid variable name: "${name}"`)
             }
             i++
             if (i >= tokens.length || tokens[i].type !== 'SYMBOL' || tokens[i].value !== '=') {
-                throw new SyntaxError(`Ожидалось "=", получено: ${tokens[i]?.type || 'EOF'}`)
+                throw new SyntaxError(`SyntaxError: expected "=" instead of: ${tokens[i]?.type || 'EOF'}`)
             }
             i++
             if (i >= tokens.length) {
-                throw new SyntaxError(`После "=" ничего нет`)
+                throw new SyntaxError(`SyntaxError: nothing is provided after =`)
             }
             const valueToken = tokens[i]
             if (valueToken.type !== 'STRING' && valueToken.type !== 'NUMBER' && valueToken.type !== 'CHAR') {
@@ -106,7 +106,7 @@ const parse = (code) => {
                 value: valueToken
             })
         } else {
-            throw new SyntaxError(`Неожиданный токен в начале: ${t.type}`)
+            throw new SyntaxError(`TokenError: unexpected token: ${t.type}`)
         }
     }
 
