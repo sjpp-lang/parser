@@ -76,8 +76,13 @@ const tokenize = (code) => {
         while (j < len && /[A-Za-z0-9_]/.test(code[j])) j++
         const word = code.slice(i, j)
         if (syntax.varsNames.test(word)) {
-            tokens.push({ type: 'IDENTIFIER', value: word })
-            i = j
+            if (code[j] === '(') {
+                tokens.push({ type: 'FUNC_CALL', value: word })
+                i = j + 1
+            } else {
+                tokens.push({ type: 'IDENTIFIER', value: word })
+                i = j
+            }
             continue
         }
 
@@ -108,18 +113,41 @@ const expectSymbol = (tokens, i, sym) => {
     }
 }
 
-const parseParams = (tokens, i, funcName) => {
-    const params = []
+const parseValue = (tokens, i) => {
+    if (i >= tokens.length) {
+        throw new SyntaxError(`SyntaxError: expected a value`)
+    }
+    const t = tokens[i]
+
+    if (t.type === 'STRING' || t.type === 'NUMBER' || t.type === 'CHAR') {
+        return [t, i + 1]
+    }
+    if (t.type === 'IDENTIFIER') {
+        return [{ type: 'VARIABLE', value: t.value }, i + 1]
+    }
+    if (t.type === 'FUNC_CALL') {
+        if (!syntax.varsNames.test(t.value)) {
+            throw new SyntaxError(`NameError: invalid function name: "${t.value}"`)
+        }
+        const name = t.value
+        i++
+        const [args, j] = parseCallArgs(tokens, i)
+        return [{ type: 'FUNC_CALL', name, args }, j]
+    }
+    throw new SyntaxError(`SyntaxError: unsupported value type: ${t.type}`)
+}
+const parseCallArgs = (tokens, i) => {
+    const args = []
     if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
-        return [params, i + 1]
+        return [args, i + 1]
     }
     while (true) {
-        const p = expectName(tokens, i, `"${funcName}" (parameter)`)
-        params.push(p)
-        i++
+        const [arg, j] = parseValue(tokens, i)
+        args.push(arg)
+        i = j
         if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
         expectSymbol(tokens, i, ')')
-        return [params, i + 1]
+        return [args, i + 1]
     }
 }
 
@@ -151,21 +179,13 @@ const parseTokens = (tokens) => {
             i++
             expectSymbol(tokens, i, '=')
             i++
-            if (i >= tokens.length) {
-                throw new SyntaxError(`SyntaxError: nothing is provided after =`)
-            }
-            const valueToken = tokens[i]
-            if (valueToken.type !== 'STRING' && valueToken.type !== 'NUMBER' && valueToken.type !== 'CHAR' && valueToken.type !== 'IDENTIFIER') {
-                throw new SyntaxError(`SyntaxError: unsupported value type: ${valueToken.type}`)
-            }
-            i++
+            const [value, j] = parseValue(tokens, i)
+            i = j
             ast.push({
                 type: 'var-create',
                 prefix: prefix,
                 name: name,
-                value: valueToken.type === 'IDENTIFIER'
-                    ? { type: 'VARIABLE', value: valueToken.value }
-                    : valueToken
+                value: value
             })
         } else if (t.type === 'IMPORT') {
             i++
@@ -182,6 +202,17 @@ const parseTokens = (tokens) => {
                 module: module,
                 as: alias
             })
+        } else if (t.type === 'FUNC_CALL') {
+            if (!syntax.varsNames.test(t.value)) {
+                throw new SyntaxError(`NameError: invalid function name: "${t.value}"`)
+            }
+            const [args, j] = parseCallArgs(tokens, i)
+            i = j
+            ast.push({
+                type: 'func-call',
+                name: t.value,
+                args: args
+            })
         } else if (t.type === 'FUNC') {
             const keyword = t.value
             i++
@@ -189,8 +220,20 @@ const parseTokens = (tokens) => {
             i++
             expectSymbol(tokens, i, '(')
             i++
-            const [params, j] = parseParams(tokens, i, name)
-            i = j
+            const params = []
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
+                i++
+            } else {
+                while (true) {
+                    const p = expectName(tokens, i, `"${name}" (parameter)`)
+                    params.push(p)
+                    i++
+                    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+                    expectSymbol(tokens, i, ')')
+                    i++
+                    break
+                }
+            }
             expectSymbol(tokens, i, '{')
             const closeIdx = findMatchingBrace(tokens, i)
             const bodyTokens = tokens.slice(i + 1, closeIdx)
