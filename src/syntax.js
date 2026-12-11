@@ -74,6 +74,13 @@ const elseKeywords = ["else"]
 const ifKeywordsSorted = [...ifKeywords].sort((a, b) => b.length - a.length)
 const elseKeywordsSorted = [...elseKeywords].sort((a, b) => b.length - a.length)
 
+
+const eventKeywords = ["event"]
+const sendKeywords = ["send"]
+
+const eventKeywordsSorted = [...eventKeywords].sort((a, b) => b.length - a.length)
+const sendKeywordsSorted = [...sendKeywords].sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     importTitle,
@@ -89,5 +96,7 @@ export {
     returnKeywords,
     returnKeywordsSorted,
     ifKeywordsSorted,
-    elseKeywordsSorted
+    elseKeywordsSorted,
+    sendKeywordsSorted,
+    eventKeywordsSorted
 }

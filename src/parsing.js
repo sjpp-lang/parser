@@ -76,6 +76,24 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+        for (const k of syntax.eventKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'EVENT', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.sendKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'SEND', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         for (const k of valueKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: valueKeywords[k], value: k })
@@ -322,6 +340,31 @@ const parseTokens = (tokens) => {
                 type: 'incdec',
                 name: name,
                 op: op
+            })
+        } else if (t.type === 'EVENT') {
+            i++
+            const name = expectName(tokens, i, 'event')
+            i++
+            expectSymbol(tokens, i, '{')
+            const closeIdx = findMatchingBrace(tokens, i)
+            const bodyTokens = tokens.slice(i + 1, closeIdx)
+            i = closeIdx + 1
+            ast.push({
+                type: 'event-create',
+                name: name,
+                body: parseTokens(bodyTokens)
+            })
+        } else if (t.type === 'SEND') {
+            i++
+            expectSymbol(tokens, i, '(')
+            i++
+            const name = expectName(tokens, i, 'send')
+            i++
+            expectSymbol(tokens, i, ')')
+            i++
+            ast.push({
+                type: 'send',
+                name: name
             })
         } else if (t.type === 'IMPORT') {
             i++
