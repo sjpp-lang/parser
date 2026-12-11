@@ -3,11 +3,15 @@ import * as syntax from "./syntax.js"
 const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 
 const opPrec = {
+    "==": 0, "===": 0, "!=": 0, ">": 0, "<": 0, ">=": 0, "<=": 0,
     "+": 1, "-": 1,
     "*": 2, "/": 2, "%": 2,
     "**": 3
 }
 const rightAssoc = new Set(["**"])
+
+const valueKeywords = { true: 'TRUE', false: 'FALSE' }
+const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
 
 const tokenize = (code) => {
     const tokens = []
@@ -49,6 +53,33 @@ const tokenize = (code) => {
             if (code.startsWith(r, i) && !isWordChar(code[i + r.length] || ' ')) {
                 tokens.push({ type: 'RETURN', value: r })
                 i += r.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.ifKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'IF', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.elseKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'ELSE', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of valueKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: valueKeywords[k], value: k })
+                i += k.length
                 matched = true
                 break
             }
@@ -101,10 +132,15 @@ const tokenize = (code) => {
             }
             continue
         }
+        if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===' }); i += 3; continue }
+        if (code.startsWith('==', i)) { tokens.push({ type: 'SYMBOL', value: '==' }); i += 2; continue }
+        if (code.startsWith('!=', i)) { tokens.push({ type: 'SYMBOL', value: '!=' }); i += 2; continue }
+        if (code.startsWith('<=', i)) { tokens.push({ type: 'SYMBOL', value: '<=' }); i += 2; continue }
+        if (code.startsWith('>=', i)) { tokens.push({ type: 'SYMBOL', value: '>=' }); i += 2; continue }
         if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
         if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++' }); i += 2; continue }
         if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--' }); i += 2; continue }
-        if ('=(){};,+-*/%'.includes(code[i])) {
+        if ('=(){};,+-*/%!'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
@@ -141,8 +177,13 @@ const parsePrimary = (tokens, i) => {
         const [operand, k] = parsePrimary(tokens, i + 1)
         return [{ type: 'UNARY_MINUS', value: operand }, k]
     }
+    if (t.type === 'SYMBOL' && t.value === '(') {
+        const [inner, k] = parseExpression(tokens, i + 1)
+        expectSymbol(tokens, k, ')')
+        return [inner, k + 1]
+    }
 
-    if (t.type === 'STRING' || t.type === 'NUMBER' || t.type === 'CHAR') {
+    if (t.type === 'STRING' || t.type === 'NUMBER' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE') {
         return [t, i + 1]
     }
     if (t.type === 'IDENTIFIER') {
@@ -177,7 +218,7 @@ const getOp = (t) => {
     return null
 }
 
-const parseExpression = (tokens, i, minPrec = 1) => {
+const parseExpression = (tokens, i, minPrec = 0) => {
     let left
     ;[left, i] = parsePrimary(tokens, i)
 
@@ -208,6 +249,32 @@ const findMatchingBrace = (tokens, start) => {
         throw new SyntaxError(`SyntaxError: missing "}"`)
     }
     return end - 1
+}
+
+const parseIfStatement = (tokens, i) => {
+    i++
+    const [cond, j] = parseExpression(tokens, i)
+    i = j
+    expectSymbol(tokens, i, '{')
+    const closeIdx = findMatchingBrace(tokens, i)
+    const thenBody = parseTokens(tokens.slice(i + 1, closeIdx))
+    i = closeIdx + 1
+
+    let elseBody = null
+    if (tokens[i] && tokens[i].type === 'ELSE') {
+        i++
+        if (tokens[i] && tokens[i].type === 'IF') {
+            const [nested, k] = parseIfStatement(tokens, i)
+            elseBody = [nested]
+            i = k
+        } else {
+            expectSymbol(tokens, i, '{')
+            const elseClose = findMatchingBrace(tokens, i)
+            elseBody = parseTokens(tokens.slice(i + 1, elseClose))
+            i = elseClose + 1
+        }
+    }
+    return [{ type: 'if', cond: cond, then: thenBody, else: elseBody }, i]
 }
 
 const parseTokens = (tokens) => {
@@ -277,6 +344,7 @@ const parseTokens = (tokens) => {
             const nt = tokens[i]
             const startsValue = nt && (
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
+                nt.type === 'TRUE' || nt.type === 'FALSE' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' ||
                 (nt.type === 'SYMBOL' && (nt.value === '-' || opPrec[nt.value] !== undefined))
             )
@@ -289,6 +357,10 @@ const parseTokens = (tokens) => {
                 type: 'return',
                 value: value
             })
+        } else if (t.type === 'IF') {
+            const [node, k] = parseIfStatement(tokens, i)
+            i = k
+            ast.push(node)
         } else if (t.type === 'FUNC_CALL') {
             const [callNode, j] = parsePrimary(tokens, i)
             i = j

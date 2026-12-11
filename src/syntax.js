@@ -68,6 +68,12 @@ const returnKeywords = ["return"]
 
 const returnKeywordsSorted = [...returnKeywords].sort((a, b) => b.length - a.length)
 
+const ifKeywords = ["if"]
+const elseKeywords = ["else"]
+
+const ifKeywordsSorted = [...ifKeywords].sort((a, b) => b.length - a.length)
+const elseKeywordsSorted = [...elseKeywords].sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     importTitle,
@@ -81,5 +87,7 @@ export {
     funcCreatesSorted,
     mathSyms,
     returnKeywords,
-    returnKeywordsSorted
+    returnKeywordsSorted,
+    ifKeywordsSorted,
+    elseKeywordsSorted
 }
