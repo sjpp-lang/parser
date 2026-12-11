@@ -1,6 +1,6 @@
 {
   "name": "sjpp-parser",
-  "version": "0.0.7",
+  "version": "0.1.0",
   "description": "parser for sjp++",
   "homepage": "https://github.com/sjpp-lang/parser#readme",
   "bugs": {
