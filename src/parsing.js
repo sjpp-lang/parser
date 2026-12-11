@@ -86,7 +86,7 @@ const tokenize = (code) => {
             continue
         }
 
-        if ('=(){};,+-'.includes(code[i])) {
+        if ('=(){};,+-*/%'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
