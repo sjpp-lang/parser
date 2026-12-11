@@ -53,6 +53,11 @@ const funcCreates = [ // типо func name(args) {\ncode\n}
     "defunc"
 ]
 
+const mathSyms = {
+    plus: "+",
+    minus: "-"
+}
+
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
 
 export {
@@ -65,5 +70,6 @@ export {
     numRegex,
     varCreatesSorted,
     funcCreates,
-    funcCreatesSorted
+    funcCreatesSorted,
+    mathSyms
 }

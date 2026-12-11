@@ -49,7 +49,7 @@ const tokenize = (code) => {
                     tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j) })
                     i = j
                 } else if (isWord) {
-                    // пусто
+                    // "intx" — не тип, обработает ветка идентификаторов
                 } else {
                     tokens.push({ type: 'TYPE', value: type })
                     i += type.length
@@ -86,7 +86,7 @@ const tokenize = (code) => {
             continue
         }
 
-        if ('=(){};,'.includes(code[i])) {
+        if ('=(){};,+-'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
@@ -113,7 +113,7 @@ const expectSymbol = (tokens, i, sym) => {
     }
 }
 
-const parseValue = (tokens, i) => {
+const parsePrimary = (tokens, i) => {
     if (i >= tokens.length) {
         throw new SyntaxError(`SyntaxError: expected a value`)
     }
@@ -131,24 +131,52 @@ const parseValue = (tokens, i) => {
         }
         const name = t.value
         i++
-        const [args, j] = parseCallArgs(tokens, i)
-        return [{ type: 'FUNC_CALL', name, args }, j]
+        const args = []
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
+            return [{ type: 'FUNC_CALL', name, args }, i + 1]
+        }
+        while (true) {
+            const [arg, k] = parseExpression(tokens, i)
+            args.push(arg)
+            i = k
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+            expectSymbol(tokens, i, ')')
+            return [{ type: 'FUNC_CALL', name, args }, i + 1]
+        }
     }
     throw new SyntaxError(`SyntaxError: unsupported value type: ${t.type}`)
 }
-const parseCallArgs = (tokens, i) => {
-    const args = []
-    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
-        return [args, i + 1]
+const parseExpression = (tokens, i) => {
+    let negated = false
+    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '-') {
+        negated = true
+        i++
     }
-    while (true) {
-        const [arg, j] = parseValue(tokens, i)
-        args.push(arg)
-        i = j
-        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
-        expectSymbol(tokens, i, ')')
-        return [args, i + 1]
+
+    let node
+    ;[node, i] = parsePrimary(tokens, i)
+    if (negated) {
+        node = { type: 'UNARY_MINUS', value: node }
     }
+
+    while (i < tokens.length) {
+        const t = tokens[i]
+        let op = null
+        if (t.type === 'SYMBOL' && (t.value === '+' || t.value === '-')) {
+            op = t.value
+            i++
+        } else if (t.type === 'IDENTIFIER' && syntax.mathSyms[t.value]) {
+            op = syntax.mathSyms[t.value]
+            i++
+        } else {
+            break
+        }
+        let right
+        ;[right, i] = parsePrimary(tokens, i)
+        node = { type: 'MATH', op: op, left: node, right: right }
+    }
+
+    return [node, i]
 }
 
 const findMatchingBrace = (tokens, start) => {
@@ -179,7 +207,7 @@ const parseTokens = (tokens) => {
             i++
             expectSymbol(tokens, i, '=')
             i++
-            const [value, j] = parseValue(tokens, i)
+            const [value, j] = parseExpression(tokens, i)
             i = j
             ast.push({
                 type: 'var-create',
@@ -203,7 +231,7 @@ const parseTokens = (tokens) => {
                 as: alias
             })
         } else if (t.type === 'FUNC_CALL') {
-            const [callNode, j] = parseValue(tokens, i)
+            const [callNode, j] = parsePrimary(tokens, i)
             i = j
             ast.push({
                 type: 'func-call',
