@@ -155,15 +155,17 @@ const parseTokens = (tokens) => {
                 throw new SyntaxError(`SyntaxError: nothing is provided after =`)
             }
             const valueToken = tokens[i]
-            if (valueToken.type !== 'STRING' && valueToken.type !== 'NUMBER' && valueToken.type !== 'CHAR') {
-                throw new SyntaxError(`Неподдерживаемое значение: ${valueToken.type}`)
+            if (valueToken.type !== 'STRING' && valueToken.type !== 'NUMBER' && valueToken.type !== 'CHAR' && valueToken.type !== 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: unsupported value type: ${valueToken.type}`)
             }
             i++
             ast.push({
                 type: 'var-create',
                 prefix: prefix,
                 name: name,
-                value: valueToken
+                value: valueToken.type === 'IDENTIFIER'
+                    ? { type: 'VARIABLE', value: valueToken.value }
+                    : valueToken
             })
         } else if (t.type === 'IMPORT') {
             i++
