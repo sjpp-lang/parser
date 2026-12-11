@@ -11,8 +11,6 @@ const varCreates = [ // будет типо const abc = "def"
     "int56",
     "int64",
     "int",
-    "float",
-    "num", //alias of float
     "str8",
     "str16",
     "str24",
