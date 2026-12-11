@@ -548,7 +548,7 @@ const parseTokens = (tokens) => {
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'TRUE' || nt.type === 'FALSE' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' || nt.type === 'NOT' ||
-                (nt.type === 'SYMBOL' && (nt.value === '-' || opPrec[nt.value] !== undefined))
+                (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '(' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
                 const [val, j] = parseExpression(tokens, i)
