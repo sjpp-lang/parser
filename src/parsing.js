@@ -76,9 +76,36 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+        for (const k of syntax.whileKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'WHILE', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         for (const k of syntax.forKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: 'FOR', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.breakKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'BREAK', value: k })
+                i += k.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
+        for (const k of syntax.continueKeywordsSorted) {
+            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                tokens.push({ type: 'CONTINUE', value: k })
                 i += k.length
                 matched = true
                 break
@@ -374,6 +401,29 @@ const parseForStatement = (tokens, i) => {
     return [{ type: 'for', init: init, cond: cond, action: action, body: body }, i]
 }
 
+const parseWhileStatement = (tokens, i) => {
+    i++
+    expectSymbol(tokens, i, '(')
+    const closeIdx = findMatchingParen(tokens, i)
+    const inner = tokens.slice(i + 1, closeIdx)
+    let cond = null
+    if (inner.length > 0) {
+        const [c, k] = parseExpression(inner, 0)
+        if (k < inner.length) {
+            throw new SyntaxError(`SyntaxError: unexpected token in while condition`)
+        }
+        cond = c
+    }
+
+    i = closeIdx + 1
+    expectSymbol(tokens, i, '{')
+    const bodyClose = findMatchingBrace(tokens, i)
+    const body = parseTokens(tokens.slice(i + 1, bodyClose))
+    i = bodyClose + 1
+
+    return [{ type: 'while', cond: cond, body: body }, i]
+}
+
 const parseTokens = (tokens) => {
     const ast = []
     let i = 0
@@ -449,6 +499,16 @@ const parseTokens = (tokens) => {
             const [node, k] = parseForStatement(tokens, i)
             i = k
             ast.push(node)
+        } else if (t.type === 'WHILE') {
+            const [node, k] = parseWhileStatement(tokens, i)
+            i = k
+            ast.push(node)
+        } else if (t.type === 'BREAK') {
+            i++
+            ast.push({ type: 'break' })
+        } else if (t.type === 'CONTINUE') {
+            i++
+            ast.push({ type: 'continue' })
         } else if (t.type === 'IMPORT') {
             i++
             const module = expectName(tokens, i, syntax.importTitle)
@@ -503,7 +563,7 @@ const parseTokens = (tokens) => {
             }
             const name = tokens[i].value
             if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid name: "${name}"`)
+                throw new SyntaxError(`NameError: invalid function name: "${name}"`)
             }
             const nameWasCall = tokens[i].type === 'FUNC_CALL'
             i++

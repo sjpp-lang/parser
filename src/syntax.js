@@ -85,6 +85,15 @@ const forKeywords = ["for"]
 
 const forKeywordsSorted = [...forKeywords].sort((a, b) => b.length - a.length)
 
+const whileKeywords = ["while"]
+const breakKeywords = ["break"]
+const continueKeywords = ["continue"]
+
+const whileKeywordsSorted = [...whileKeywords].sort((a, b) => b.length - a.length)
+const breakKeywordsSorted = [...breakKeywords].sort((a, b) => b.length - a.length)
+const continueKeywordsSorted = [...continueKeywords].sort((a, b) => b.length - a.length)
+
+
 export {
     varCreates,
     importTitle,
@@ -103,5 +112,8 @@ export {
     elseKeywordsSorted,
     sendKeywordsSorted,
     eventKeywordsSorted,
-    forKeywordsSorted
+    forKeywordsSorted,
+    whileKeywordsSorted,
+    breakKeywordsSorted,
+    continueKeywordsSorted
 }
