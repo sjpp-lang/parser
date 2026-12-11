@@ -55,7 +55,13 @@ const funcCreates = [ // типо func name(args) {\ncode\n}
 
 const mathSyms = {
     plus: "+",
-    minus: "-"
+    minus: "-",
+    times: "*",
+    divide: "/",
+    divideWhole: "//",
+    remainder: "%",
+    power: "**",
+    tetration: "***"
 }
 
 const funcCreatesSorted = [...funcCreates].sort((a, b) => b.length - a.length)
