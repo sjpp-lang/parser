@@ -227,6 +227,20 @@ const parseTokens = (tokens) => {
                 name: name,
                 value: value
             })
+
+        } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && tokens[i + 1].value === '=') {
+            const name = t.value
+            if (!syntax.varsNames.test(name)) {
+                throw new SyntaxError(`NameError: invalid name: "${name}"`)
+            }
+            i += 2
+            const [value, j] = parseExpression(tokens, i)
+            i = j
+            ast.push({
+                type: 'assign',
+                name: name,
+                value: value
+            })
         } else if (t.type === 'IMPORT') {
             i++
             const module = expectName(tokens, i, syntax.importTitle)
@@ -271,7 +285,6 @@ const parseTokens = (tokens) => {
         } else if (t.type === 'FUNC') {
             const keyword = t.value
             i++
-
             if (i >= tokens.length || (tokens[i].type !== 'IDENTIFIER' && tokens[i].type !== 'FUNC_CALL')) {
                 throw new SyntaxError(`SyntaxError: expected function name after "${keyword}"`)
             }
@@ -281,12 +294,10 @@ const parseTokens = (tokens) => {
             }
             const nameWasCall = tokens[i].type === 'FUNC_CALL'
             i++
-
             if (!nameWasCall) {
                 expectSymbol(tokens, i, '(')
                 i++
             }
-
             const params = []
             if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
                 i++
