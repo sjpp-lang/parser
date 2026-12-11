@@ -10,6 +10,11 @@ const tokenize = (code) => {
             i++
             continue
         }
+        if (code.startsWith(syntax.importTitle, i)) {
+            tokens.push({ type: 'IMPORT', value: syntax.importTitle })
+            i += syntax.importTitle.length
+            continue
+        }
         let skipped = false
         for (const c of syntax.comments) {
             if (code.slice(i, i + c.length) === c) {
@@ -105,6 +110,34 @@ const parse = (code) => {
                 name: name,
                 value: valueToken
             })
+        } else if (t.type === 'IMPORT') {
+            i++
+            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: expected module name after "${syntax.importTitle}"`)
+            }
+            const module = tokens[i].value
+            if (!syntax.varsNames.test(module)) {
+                throw new SyntaxError(`NameError: invalid module name: "${module}"`)
+            }
+            i++
+            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER' || tokens[i].value !== 'as') {
+                throw new SyntaxError(`SyntaxError: expected "as" after "${module}"`)
+            }
+            i++
+            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: expected alias after "as"`)
+            }
+            const alias = tokens[i].value
+            if (!syntax.varsNames.test(alias)) {
+                throw new SyntaxError(`NameError: invalid alias name: "${alias}"`)
+            }
+            i++
+            ast.push({
+                type: 'import',
+                module: module,
+                as: alias
+            })
+            continue
         } else {
             throw new SyntaxError(`TokenError: unexpected token: ${t.type}`)
         }
