@@ -203,23 +203,32 @@ const parseTokens = (tokens) => {
                 as: alias
             })
         } else if (t.type === 'FUNC_CALL') {
-            if (!syntax.varsNames.test(t.value)) {
-                throw new SyntaxError(`NameError: invalid function name: "${t.value}"`)
-            }
-            const [args, j] = parseCallArgs(tokens, i)
+            const [callNode, j] = parseValue(tokens, i)
             i = j
             ast.push({
                 type: 'func-call',
-                name: t.value,
-                args: args
+                name: callNode.name,
+                args: callNode.args
             })
         } else if (t.type === 'FUNC') {
             const keyword = t.value
             i++
-            const name = expectName(tokens, i, keyword)
+
+            if (i >= tokens.length || (tokens[i].type !== 'IDENTIFIER' && tokens[i].type !== 'FUNC_CALL')) {
+                throw new SyntaxError(`SyntaxError: expected function name after "${keyword}"`)
+            }
+            const name = tokens[i].value
+            if (!syntax.varsNames.test(name)) {
+                throw new SyntaxError(`NameError: invalid function name: "${name}"`)
+            }
+            const nameWasCall = tokens[i].type === 'FUNC_CALL'
             i++
-            expectSymbol(tokens, i, '(')
-            i++
+
+            if (!nameWasCall) {
+                expectSymbol(tokens, i, '(')
+                i++
+            }
+
             const params = []
             if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
                 i++
@@ -245,7 +254,6 @@ const parseTokens = (tokens) => {
                 params: params,
                 body: parseTokens(bodyTokens)
             })
-
         } else {
             throw new SyntaxError(`TokenError: unexpected token: ${t.type}`)
         }
