@@ -1,5 +1,7 @@
 import * as syntax from "./syntax.js"
 
+const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
+
 const tokenize = (code) => {
     const tokens = []
     let i = 0
@@ -27,17 +29,35 @@ const tokenize = (code) => {
         }
         if (skipped) continue
         let matched = false
-        for (const type of syntax.varCreatesSorted) {
-            if (code.slice(i, i + type.length) === type) {
-                let j = i + type.length
-                while (j < len && syntax.numRegex.test(code[j])) {
-                    j++
-                }
-                const full = code.slice(i, j)
-                tokens.push({ type: full === type ? 'TYPE' : 'TYPE_WITH_NUMBER', value: full })
-                i = j
+        for (const f of syntax.funcCreatesSorted) {
+            if (code.startsWith(f, i) && !isWordChar(code[i + f.length] || ' ')) {
+                tokens.push({ type: 'FUNC', value: f })
+                i += f.length
                 matched = true
                 break
+            }
+        }
+        if (matched) continue
+        for (const type of syntax.varCreatesSorted) {
+            if (code.startsWith(type, i)) {
+                const next = code[i + type.length] || ' '
+                const isNum = syntax.numRegex.test(next)
+                const isWord = isWordChar(next)
+                if (isNum) {
+                    let j = i + type.length
+                    while (j < len && syntax.numRegex.test(code[j])) j++
+                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j) })
+                    i = j
+                } else if (isWord) {
+                    // пусто
+                } else {
+                    tokens.push({ type: 'TYPE', value: type })
+                    i += type.length
+                }
+                if (isNum || !isWord) {
+                    matched = true
+                    break
+                }
             }
         }
         if (matched) continue
@@ -61,39 +81,75 @@ const tokenize = (code) => {
             continue
         }
 
-        if (code[i] === '=') {
-            tokens.push({ type: 'SYMBOL', value: '=' })
+        if ('=(){};,'.includes(code[i])) {
+            tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
         }
-
         throw new SyntaxError(`ValueError: unexpected ${code[i]} (position ${i})`)
     }
     return tokens
 }
 
-const parse = (code) => {
-    const tokens = tokenize(code)
+const expectName = (tokens, i, after) => {
+    if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+        throw new SyntaxError(`SyntaxError: expected name after "${after}"`)
+    }
+    const name = tokens[i].value
+    if (!syntax.varsNames.test(name)) {
+        throw new SyntaxError(`NameError: invalid name: "${name}"`)
+    }
+    return name
+}
+
+const expectSymbol = (tokens, i, sym) => {
+    if (i >= tokens.length || tokens[i].type !== 'SYMBOL' || tokens[i].value !== sym) {
+        throw new SyntaxError(`SyntaxError: expected "${sym}" instead of: ${tokens[i]?.type || 'EOF'}`)
+    }
+}
+
+const parseParams = (tokens, i, funcName) => {
+    const params = []
+    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
+        return [params, i + 1]
+    }
+    while (true) {
+        const p = expectName(tokens, i, `"${funcName}" (parameter)`)
+        params.push(p)
+        i++
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+        expectSymbol(tokens, i, ')')
+        return [params, i + 1]
+    }
+}
+
+const findMatchingBrace = (tokens, start) => {
+    let depth = 1
+    let end = start + 1
+    while (end < tokens.length && depth > 0) {
+        if (tokens[end].type === 'SYMBOL') {
+            if (tokens[end].value === '{') depth++
+            else if (tokens[end].value === '}') depth--
+        }
+        end++
+    }
+    if (depth !== 0) {
+        throw new SyntaxError(`SyntaxError: missing "}"`)
+    }
+    return end - 1
+}
+
+const parseTokens = (tokens) => {
     const ast = []
     let i = 0
-
     while (i < tokens.length) {
         const t = tokens[i]
-
         if (t.type === 'TYPE' || t.type === 'TYPE_WITH_NUMBER') {
             const prefix = t.value
             i++
-            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                throw new SyntaxError(`SynataxError: expected variable after "${prefix}"`)
-            }
-            const name = tokens[i].value
-            if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid variable name: "${name}"`)
-            }
+            const name = expectName(tokens, i, prefix)
             i++
-            if (i >= tokens.length || tokens[i].type !== 'SYMBOL' || tokens[i].value !== '=') {
-                throw new SyntaxError(`SyntaxError: expected "=" instead of: ${tokens[i]?.type || 'EOF'}`)
-            }
+            expectSymbol(tokens, i, '=')
             i++
             if (i >= tokens.length) {
                 throw new SyntaxError(`SyntaxError: nothing is provided after =`)
@@ -103,7 +159,6 @@ const parse = (code) => {
                 throw new SyntaxError(`Неподдерживаемое значение: ${valueToken.type}`)
             }
             i++
-
             ast.push({
                 type: 'var-create',
                 prefix: prefix,
@@ -112,32 +167,40 @@ const parse = (code) => {
             })
         } else if (t.type === 'IMPORT') {
             i++
-            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                throw new SyntaxError(`SyntaxError: expected module name after "${syntax.importTitle}"`)
-            }
-            const module = tokens[i].value
-            if (!syntax.varsNames.test(module)) {
-                throw new SyntaxError(`NameError: invalid module name: "${module}"`)
-            }
+            const module = expectName(tokens, i, syntax.importTitle)
             i++
             if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER' || tokens[i].value !== 'as') {
                 throw new SyntaxError(`SyntaxError: expected "as" after "${module}"`)
             }
             i++
-            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                throw new SyntaxError(`SyntaxError: expected alias after "as"`)
-            }
-            const alias = tokens[i].value
-            if (!syntax.varsNames.test(alias)) {
-                throw new SyntaxError(`NameError: invalid alias name: "${alias}"`)
-            }
+            const alias = expectName(tokens, i, '"as"')
             i++
             ast.push({
                 type: 'import',
                 module: module,
                 as: alias
             })
-            continue
+        } else if (t.type === 'FUNC') {
+            const keyword = t.value
+            i++
+            const name = expectName(tokens, i, keyword)
+            i++
+            expectSymbol(tokens, i, '(')
+            i++
+            const [params, j] = parseParams(tokens, i, name)
+            i = j
+            expectSymbol(tokens, i, '{')
+            const closeIdx = findMatchingBrace(tokens, i)
+            const bodyTokens = tokens.slice(i + 1, closeIdx)
+            i = closeIdx + 1
+            ast.push({
+                type: 'func-create',
+                prefix: keyword,
+                name: name,
+                params: params,
+                body: parseTokens(bodyTokens)
+            })
+
         } else {
             throw new SyntaxError(`TokenError: unexpected token: ${t.type}`)
         }
@@ -145,5 +208,7 @@ const parse = (code) => {
 
     return ast
 }
+
+const parse = (code) => parseTokens(tokenize(code))
 
 export default parse
