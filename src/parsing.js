@@ -76,10 +76,10 @@ const parse = (code) => {
         const t = tokens[i]
 
         if (t.type === 'TYPE' || t.type === 'TYPE_WITH_NUMBER') {
-            const varType = t.value
+            const prefix = t.value
             i++
             if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                throw new SyntaxError(`После "${varType}" ожидалось имя переменной`)
+                throw new SyntaxError(`После "${prefix}" ожидалось имя переменной`)
             }
             const name = tokens[i].value
             if (!syntax.varsNames.test(name)) {
@@ -100,8 +100,8 @@ const parse = (code) => {
             i++
 
             ast.push({
-                type: 'VARIABLE_DECL',
-                type: varType,
+                type: 'var-create',
+                prefix: prefix,
                 name: name,
                 value: valueToken
             })
