@@ -179,6 +179,11 @@ const tokenize = (code) => {
         const cm = code.slice(i).match(syntax.charRegex)
         if (cm) { tokens.push({ type: 'CHAR', value: cm[1] }); i += cm[0].length; continue }
 
+        if (code[i] === '.' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
+            tokens.push({ type: 'SYMBOL', value: '.' })
+            i++
+            continue
+        }
         if (syntax.numRegex.test(code[i])) {
             let num = ''
             while (i < len && syntax.numRegex.test(code[i])) { num += code[i]; i++ }
@@ -206,7 +211,7 @@ const tokenize = (code) => {
         if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
         if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++' }); i += 2; continue }
         if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--' }); i += 2; continue }
-        if ('=(){};,+-*/%!<>'.includes(code[i])) {
+        if ('=(){};,+-*/%!<>[]:'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i] })
             i++
             continue
@@ -252,6 +257,46 @@ const parsePrimary = (tokens, i) => {
         expectSymbol(tokens, k, ')')
         return [inner, k + 1]
     }
+    if (t.type === 'SYMBOL' && t.value === '[') {
+        i++
+        const items = []
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ']') {
+            return [{ type: 'LIST', items }, i + 1]
+        }
+        while (true) {
+            const [item, k] = parseExpression(tokens, i)
+            items.push(item)
+            i = k
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+            expectSymbol(tokens, i, ']')
+            return [{ type: 'LIST', items }, i + 1]
+        }
+    }
+    if (t.type === 'SYMBOL' && t.value === '{') {
+        i++
+        const props = []
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '}') {
+            return [{ type: 'OBJECT', props }, i + 1]
+        }
+        while (true) {
+            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: expected property name in object literal`)
+            }
+            const key = tokens[i].value
+            if (!syntax.varsNames.test(key)) {
+                throw new SyntaxError(`NameError: invalid property name: "${key}"`)
+            }
+            i++
+            expectSymbol(tokens, i, ':')
+            i++
+            const [val, k] = parseExpression(tokens, i)
+            props.push({ key: key, value: val })
+            i = k
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+            expectSymbol(tokens, i, '}')
+            return [{ type: 'OBJECT', props }, i + 1]
+        }
+    }
 
     if (t.type === 'STRING' || t.type === 'NUMBER' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE') {
         return [t, i + 1]
@@ -281,6 +326,33 @@ const parsePrimary = (tokens, i) => {
     throw new SyntaxError(`SyntaxError: unsupported value type: ${t.type}`)
 }
 
+const parsePostfix = (tokens, i, node) => {
+    while (true) {
+        const t = tokens[i]
+        if (t && t.type === 'SYMBOL' && t.value === '[') {
+            const [idx, k] = parseExpression(tokens, i + 1)
+            expectSymbol(tokens, k, ']')
+            node = { type: 'INDEX', target: node, index: idx }
+            i = k + 1
+            continue
+        }
+        if (t && t.type === 'SYMBOL' && t.value === '.') {
+            const nt = tokens[i + 1]
+            if (!nt || nt.type !== 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: expected property name after "."`)
+            }
+            const key = nt.value
+            if (!syntax.varsNames.test(key)) {
+                throw new SyntaxError(`NameError: invalid property name: "${key}"`)
+            }
+            node = { type: 'PROP', target: node, key: key }
+            i += 2
+            continue
+        }
+        return [node, i]
+    }
+}
+
 const getOp = (t) => {
     if (!t) return null
     if (t.type === 'SYMBOL' && opPrec[t.value] !== undefined) return t.value
@@ -291,6 +363,7 @@ const getOp = (t) => {
 const parseExpression = (tokens, i, minPrec = -2) => {
     let left
     ;[left, i] = parsePrimary(tokens, i)
+    ;[left, i] = parsePostfix(tokens, i, left)
 
     while (true) {
         const op = getOp(tokens[i])
@@ -474,6 +547,20 @@ const parseTokens = (tokens) => {
                 name: name,
                 value: value
             })
+        } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '[' || tokens[i + 1].value === '.')) {
+            let node
+            ;[node, i] = parsePostfix(tokens, i + 1, { type: 'VARIABLE', value: t.value })
+            expectSymbol(tokens, i, '=')
+            i++
+            const [value, j] = parseExpression(tokens, i)
+            if (node.type === 'PROP') {
+                ast.push({ type: 'prop-assign', target: node, value: value })
+            } else if (node.type === 'INDEX') {
+                ast.push({ type: 'index-assign', target: node, value: value })
+            } else {
+                throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
+            }
+            i = j
         } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '++' || tokens[i + 1].value === '--')) {
             const name = t.value
             if (!syntax.varsNames.test(name)) {
@@ -548,7 +635,7 @@ const parseTokens = (tokens) => {
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'TRUE' || nt.type === 'FALSE' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' || nt.type === 'NOT' ||
-                (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '(' || opPrec[nt.value] !== undefined))
+                (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '(' || nt.value === '[' || nt.value === '{' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
                 const [val, j] = parseExpression(tokens, i)
