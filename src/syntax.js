@@ -28,7 +28,8 @@ const varCreates = [ // будет типо const abc = "def"
     "sound",
     "base64",
     "char", // analog str8
-    "array" //analog list
+    "array", //analog list
+    "num" //analog int
 ]
 //also sprite type but it uses other cmd
 const importTitle = "#install" // будет типо #install abc as a
