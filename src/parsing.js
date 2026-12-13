@@ -301,32 +301,16 @@ const parsePrimary = (tokens, i) => {
             return [{ type: 'OBJECT', props }, i + 1]
         }
         while (true) {
-            let key = null
-            let declared = null
-            const kt = tokens[i]
-            if (kt && (kt.type === 'IDENTIFIER' || kt.type === 'TYPE' || kt.type === 'TYPE_WITH_NUMBER')) {
-                if (kt.type === 'TYPE' || kt.type === 'TYPE_WITH_NUMBER') {
-                    const nt = tokens[i + 1]
-                    if (nt && nt.type === 'IDENTIFIER' && tokens[i + 2] && tokens[i + 2].type === 'SYMBOL' && tokens[i + 2].value === ':') {
-                        declared = kt.value
-                        key = nt.value
-                        i += 2
-                    } else {
-                        key = kt.value
-                        i++
-                    }
-                } else {
-                    key = kt.value
-                    i++
-                    const dt = tokens[i]
-                    if (dt && (dt.type === 'TYPE' || dt.type === 'TYPE_WITH_NUMBER')) {
-                        declared = dt.value
-                        i++
-                    }
-                }
-            } else {
-                throw new SyntaxError(`SyntaxError: expected property name in object literal${kt ? `, got: ${kt.type}${kt.value !== undefined ? ` "${kt.value}"` : ""}${kt.pos !== undefined ? showPos(kt.pos) : ""}` : "EOF"}`)
+            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+                const kt = tokens[i]
+                const shown = kt ? `${kt.type}${kt.value !== undefined ? ` "${kt.value}"` : ""}${kt.pos !== undefined ? showPos(kt.pos) : ""}` : "EOF"
+                throw new SyntaxError(`SyntaxError: expected property name in object literal${shown ? `, got: ${shown}` : ""}`)
             }
+            const key = tokens[i].value
+            if (!syntax.varsNames.test(key)) {
+                throw new SyntaxError(`NameError: invalid property name: "${key}"`)
+            }
+            i++
             if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ':') {
                 i++
             } else if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
@@ -335,7 +319,7 @@ const parsePrimary = (tokens, i) => {
                 expectSymbol(tokens, i, ':')
             }
             const [val, k] = parseExpression(tokens, i)
-            props.push({ key: key, type: declared, value: val })
+            props.push({ key: key, value: val })
             i = k
             if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
             expectSymbol(tokens, i, '}')
@@ -383,10 +367,14 @@ const parsePostfix = (tokens, i, node) => {
         }
         if (t && t.type === 'SYMBOL' && t.value === '.') {
             const nt = tokens[i + 1]
-            if (!nt || (nt.type !== 'IDENTIFIER' && nt.type !== 'TYPE' && nt.type !== 'TYPE_WITH_NUMBER')) {
+            if (!nt || nt.type !== 'IDENTIFIER') {
                 throw new SyntaxError(`SyntaxError: expected property name after "."`)
             }
-            node = { type: 'PROP', target: node, key: nt.value }
+            const key = nt.value
+            if (!syntax.varsNames.test(key)) {
+                throw new SyntaxError(`NameError: invalid property name: "${key}"`)
+            }
+            node = { type: 'PROP', target: node, key: key }
             i += 2
             continue
         }
