@@ -1,6 +1,7 @@
 import * as syntax from "./syntax.js"
 
 let src = ""
+let objStack = []
 
 const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 
@@ -29,6 +30,11 @@ const showPos = (pos) => {
     let text = src.slice(lineStart, lineEnd).trim()
     if (text.length > 60) text = text.slice(0, 60) + "..."
     return ` (line ${line}: "${text}")`
+}
+
+const literalHint = () => {
+    if (objStack.length === 0 || !src) return ""
+    return `, object literal opened here:${showPos(objStack[objStack.length - 1])}`
 }
 
 const tokenize = (code) => {
@@ -295,35 +301,54 @@ const parsePrimary = (tokens, i) => {
         }
     }
     if (t.type === 'SYMBOL' && t.value === '{') {
-        i++
-        const props = []
-        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '}') {
-            return [{ type: 'OBJECT', props }, i + 1]
-        }
-        while (true) {
-            if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-                const kt = tokens[i]
-                const shown = kt ? `${kt.type}${kt.value !== undefined ? ` "${kt.value}"` : ""}${kt.pos !== undefined ? showPos(kt.pos) : ""}` : "EOF"
-                throw new SyntaxError(`SyntaxError: expected property name in object literal${shown ? `, got: ${shown}` : ""}`)
-            }
-            const key = tokens[i].value
-            if (!syntax.varsNames.test(key)) {
-                throw new SyntaxError(`NameError: invalid property name: "${key}"`)
-            }
+        objStack.push(t.pos)
+        try {
             i++
-            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ':') {
-                i++
-            } else if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
-                throw new SyntaxError(`SyntaxError: missing ":" between "${key}" and "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
-            } else {
-                expectSymbol(tokens, i, ':')
+            const props = []
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === '}') {
+                return [{ type: 'OBJECT', props }, i + 1]
             }
-            const [val, k] = parseExpression(tokens, i)
-            props.push({ key: key, value: val })
-            i = k
-            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
-            expectSymbol(tokens, i, '}')
-            return [{ type: 'OBJECT', props }, i + 1]
+            while (true) {
+                if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
+                    const kt = tokens[i]
+                    const shown = kt ? `${kt.type}${kt.value !== undefined ? ` "${kt.value}"` : ""}${kt.pos !== undefined ? showPos(kt.pos) : ""}` : "EOF"
+                    throw new SyntaxError(`SyntaxError: expected property name in object literal${shown ? `, got: ${shown}` : ""}`)
+                }
+                const key = tokens[i].value
+                if (!syntax.varsNames.test(key)) {
+                    throw new SyntaxError(`NameError: invalid property name: "${key}"`)
+                }
+                i++
+                if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ':') {
+                    i++
+                } else if (tokens[i] && tokens[i].type === 'SYMBOL' && (tokens[i].value === ',' || tokens[i].value === '}')) {
+                    // сокращённая форма: { x } — это { x: x }
+                    props.push({ key: key, value: { type: 'VARIABLE', value: key } })
+                    if (tokens[i].value === ',') { i++; continue }
+                    expectSymbol(tokens, i, '}')
+                    return [{ type: 'OBJECT', props }, i + 1]
+                } else if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
+                    throw new SyntaxError(`SyntaxError: missing ":" between "${key}" and "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+                } else {
+                    expectSymbol(tokens, i, ':')
+                }
+                const [val, k] = parseExpression(tokens, i)
+                props.push({ key: key, value: val })
+                i = k
+                if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+                if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
+                    throw new SyntaxError(`SyntaxError: missing "," after value of "${key}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+                }
+                expectSymbol(tokens, i, '}')
+                return [{ type: 'OBJECT', props }, i + 1]
+            }
+        } catch (e) {
+            if (e instanceof SyntaxError && !e.message.includes("object literal opened")) {
+                throw new SyntaxError(e.message + literalHint())
+            }
+            throw e
+        } finally {
+            objStack.pop()
         }
     }
 
