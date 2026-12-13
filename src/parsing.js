@@ -1,5 +1,7 @@
 import * as syntax from "./syntax.js"
 
+let src = ""
+
 const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 
 const opPrec = {
@@ -15,7 +17,22 @@ const rightAssoc = new Set(["**"])
 const valueKeywords = { true: 'TRUE', false: 'FALSE' }
 const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
 
+const showPos = (pos) => {
+    if (!src) return ''
+    let line = 1
+    let lineStart = 0
+    for (let k = 0; k < pos && k < src.length; k++) {
+        if (src[k] === '\n') { line++; lineStart = k + 1 }
+    }
+    let lineEnd = src.indexOf('\n', lineStart)
+    if (lineEnd === -1) lineEnd = src.length
+    let text = src.slice(lineStart, lineEnd).trim()
+    if (text.length > 60) text = text.slice(0, 60) + "..."
+    return ` (line ${line}: "${text}")`
+}
+
 const tokenize = (code) => {
+    src = code
     const tokens = []
     let i = 0
     const len = code.length
@@ -25,8 +42,9 @@ const tokenize = (code) => {
             i++
             continue
         }
+        const tokStart = i
         if (code.startsWith(syntax.importTitle, i)) {
-            tokens.push({ type: 'IMPORT', value: syntax.importTitle })
+            tokens.push({ type: 'IMPORT', value: syntax.importTitle, pos: tokStart })
             i += syntax.importTitle.length
             continue
         }
@@ -44,7 +62,7 @@ const tokenize = (code) => {
         let matched = false
         for (const f of syntax.funcCreatesSorted) {
             if (code.startsWith(f, i) && !isWordChar(code[i + f.length] || ' ')) {
-                tokens.push({ type: 'FUNC', value: f })
+                tokens.push({ type: 'FUNC', value: f, pos: tokStart })
                 i += f.length
                 matched = true
                 break
@@ -53,7 +71,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const r of syntax.returnKeywordsSorted) {
             if (code.startsWith(r, i) && !isWordChar(code[i + r.length] || ' ')) {
-                tokens.push({ type: 'RETURN', value: r })
+                tokens.push({ type: 'RETURN', value: r, pos: tokStart })
                 i += r.length
                 matched = true
                 break
@@ -62,7 +80,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.ifKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'IF', value: k })
+                tokens.push({ type: 'IF', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -71,7 +89,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.elseKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'ELSE', value: k })
+                tokens.push({ type: 'ELSE', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -80,7 +98,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.whileKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'WHILE', value: k })
+                tokens.push({ type: 'WHILE', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -89,7 +107,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.forKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'FOR', value: k })
+                tokens.push({ type: 'FOR', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -98,7 +116,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.breakKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'BREAK', value: k })
+                tokens.push({ type: 'BREAK', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -107,7 +125,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.continueKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'CONTINUE', value: k })
+                tokens.push({ type: 'CONTINUE', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -117,7 +135,7 @@ const tokenize = (code) => {
         for (const k of syntax.notKeywords) {
             if (k === '!' && code.startsWith('!=', i)) continue
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'NOT', value: k })
+                tokens.push({ type: 'NOT', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -126,7 +144,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.eventKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'EVENT', value: k })
+                tokens.push({ type: 'EVENT', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -135,7 +153,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of syntax.sendKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'SEND', value: k })
+                tokens.push({ type: 'SEND', value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -144,7 +162,7 @@ const tokenize = (code) => {
         if (matched) continue
         for (const k of valueKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: valueKeywords[k], value: k })
+                tokens.push({ type: valueKeywords[k], value: k, pos: tokStart })
                 i += k.length
                 matched = true
                 break
@@ -159,12 +177,12 @@ const tokenize = (code) => {
                 if (isNum) {
                     let j = i + type.length
                     while (j < len && syntax.numRegex.test(code[j])) j++
-                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j) })
+                    tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j), pos: tokStart })
                     i = j
                 } else if (isWord) {
                     // пусто
                 } else {
-                    tokens.push({ type: 'TYPE', value: type })
+                    tokens.push({ type: 'TYPE', value: type, pos: tokStart })
                     i += type.length
                 }
                 if (isNum || !isWord) {
@@ -175,19 +193,19 @@ const tokenize = (code) => {
         }
         if (matched) continue
         const sm = code.slice(i).match(syntax.stringRegex)
-        if (sm) { tokens.push({ type: 'STRING', value: sm[1] }); i += sm[0].length; continue }
+        if (sm) { tokens.push({ type: 'STRING', value: sm[1], pos: tokStart }); i += sm[0].length; continue }
         const cm = code.slice(i).match(syntax.charRegex)
-        if (cm) { tokens.push({ type: 'CHAR', value: cm[1] }); i += cm[0].length; continue }
+        if (cm) { tokens.push({ type: 'CHAR', value: cm[1], pos: tokStart }); i += cm[0].length; continue }
 
         if (code[i] === '.' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
-            tokens.push({ type: 'SYMBOL', value: '.' })
+            tokens.push({ type: 'SYMBOL', value: '.', pos: tokStart })
             i++
             continue
         }
         if (syntax.numRegex.test(code[i])) {
             let num = ''
             while (i < len && syntax.numRegex.test(code[i])) { num += code[i]; i++ }
-            tokens.push({ type: 'NUMBER', value: num })
+            tokens.push({ type: 'NUMBER', value: num, pos: tokStart })
             continue
         }
         let j = i
@@ -195,39 +213,41 @@ const tokenize = (code) => {
         const word = code.slice(i, j)
         if (syntax.varsNames.test(word)) {
             if (code[j] === '(') {
-                tokens.push({ type: 'FUNC_CALL', value: word })
+                tokens.push({ type: 'FUNC_CALL', value: word, pos: tokStart })
                 i = j + 1
             } else {
-                tokens.push({ type: 'IDENTIFIER', value: word })
+                tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
                 i = j
             }
             continue
         }
-        if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===' }); i += 3; continue }
-        if (code.startsWith('==', i)) { tokens.push({ type: 'SYMBOL', value: '==' }); i += 2; continue }
-        if (code.startsWith('!=', i)) { tokens.push({ type: 'SYMBOL', value: '!=' }); i += 2; continue }
-        if (code.startsWith('<=', i)) { tokens.push({ type: 'SYMBOL', value: '<=' }); i += 2; continue }
-        if (code.startsWith('>=', i)) { tokens.push({ type: 'SYMBOL', value: '>=' }); i += 2; continue }
-        if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**' }); i += 2; continue }
-        if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++' }); i += 2; continue }
-        if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--' }); i += 2; continue }
+        if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===', pos: tokStart }); i += 3; continue }
+        if (code.startsWith('==', i)) { tokens.push({ type: 'SYMBOL', value: '==', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('!=', i)) { tokens.push({ type: 'SYMBOL', value: '!=', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('<=', i)) { tokens.push({ type: 'SYMBOL', value: '<=', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('>=', i)) { tokens.push({ type: 'SYMBOL', value: '>=', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--', pos: tokStart }); i += 2; continue }
         if ('=(){};,+-*/%!<>[]:'.includes(code[i])) {
-            tokens.push({ type: 'SYMBOL', value: code[i] })
+            tokens.push({ type: 'SYMBOL', value: code[i], pos: tokStart })
             i++
             continue
         }
-        throw new SyntaxError(`ValueError: unexpected ${code[i]} (position ${i})`)
+        throw new SyntaxError(`ValueError: unexpected ${code[i]} (position ${i})${showPos(i)}`)
     }
     return tokens
 }
 
 const expectName = (tokens, i, after) => {
     if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
-        throw new SyntaxError(`SyntaxError: expected name after "${after}"`)
+        const t = tokens[i]
+        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}` : "EOF"
+        throw new SyntaxError(`SyntaxError: expected name after "${after}"${shown ? `, got: ${shown}` : ""}`)
     }
     const name = tokens[i].value
     if (!syntax.varsNames.test(name)) {
-        throw new SyntaxError(`NameError: invalid name: "${name}"`)
+        throw new SyntaxError(`NameError: invalid name: "${name}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
     }
     return name
 }
@@ -235,7 +255,7 @@ const expectName = (tokens, i, after) => {
 const expectSymbol = (tokens, i, sym) => {
     if (i >= tokens.length || tokens[i].type !== 'SYMBOL' || tokens[i].value !== sym) {
         const t = tokens[i]
-        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}` : "EOF"
+        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}` : "EOF"
         throw new SyntaxError(`SyntaxError: expected "${sym}" instead of: ${shown}`)
     }
 }
@@ -286,9 +306,8 @@ const parsePrimary = (tokens, i) => {
             const kt = tokens[i]
             if (kt && (kt.type === 'IDENTIFIER' || kt.type === 'TYPE' || kt.type === 'TYPE_WITH_NUMBER')) {
                 if (kt.type === 'TYPE' || kt.type === 'TYPE_WITH_NUMBER') {
-                    // слово-тип: либо это сам ключ, либо тип перед ключом
                     const nt = tokens[i + 1]
-                    if (nt && nt.type === 'IDENTIFIER') {
+                    if (nt && nt.type === 'IDENTIFIER' && tokens[i + 2] && tokens[i + 2].type === 'SYMBOL' && tokens[i + 2].value === ':') {
                         declared = kt.value
                         key = nt.value
                         i += 2
@@ -306,10 +325,15 @@ const parsePrimary = (tokens, i) => {
                     }
                 }
             } else {
-                throw new SyntaxError(`SyntaxError: expected property name in object literal`)
+                throw new SyntaxError(`SyntaxError: expected property name in object literal${kt ? `, got: ${kt.type}${kt.value !== undefined ? ` "${kt.value}"` : ""}${kt.pos !== undefined ? showPos(kt.pos) : ""}` : "EOF"}`)
             }
-            expectSymbol(tokens, i, ':')
-            i++
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ':') {
+                i++
+            } else if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
+                throw new SyntaxError(`SyntaxError: missing ":" between "${key}" and "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+            } else {
+                expectSymbol(tokens, i, ':')
+            }
             const [val, k] = parseExpression(tokens, i)
             props.push({ key: key, type: declared, value: val })
             i = k
