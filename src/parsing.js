@@ -139,12 +139,20 @@ const tokenize = (code) => {
         }
         if (matched) continue
         for (const k of syntax.notKeywords) {
-            if (k === '!' && code.startsWith('!=', i)) continue
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'NOT', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
+            if (code.startsWith(k, i)) {
+                if (k === '!') {
+                    if (code.startsWith('!=', i)) continue
+                    tokens.push({ type: 'NOT', value: k, pos: tokStart })
+                    i += k.length
+                    matched = true
+                    break
+                }
+                if (!isWordChar(code[i + k.length] || ' ')) {
+                    tokens.push({ type: 'NOT', value: k, pos: tokStart })
+                    i += k.length
+                    matched = true
+                    break
+                }
             }
         }
         if (matched) continue
