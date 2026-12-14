@@ -288,6 +288,16 @@ const parsePrimary = (tokens, i) => {
         const [operand, k] = parsePrimary(tokens, i + 1)
         return [{ type: 'UNARY_MINUS', value: operand }, k]
     }
+    if (t.type === 'SYMBOL' && (t.value === '++' || t.value === '--')) {
+        const nt = tokens[i + 1]
+        if (!nt || nt.type !== 'IDENTIFIER') {
+            throw new SyntaxError(`SyntaxError: expected variable after prefix "${t.value}"`)
+        }
+        if (!syntax.varsNames.test(nt.value)) {
+            throw new SyntaxError(`NameError: invalid name: "${nt.value}"`)
+        }
+        return [{ type: t.value === '++' ? 'PRE_INC' : 'PRE_DEC', name: nt.value }, i + 2]
+    }
     if (t.type === 'SYMBOL' && t.value === '(') {
         const [inner, k] = parseExpression(tokens, i + 1)
         expectSymbol(tokens, k, ')')
@@ -697,7 +707,7 @@ const parseTokens = (tokens) => {
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'TRUE' || nt.type === 'FALSE' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' || nt.type === 'NOT' ||
-                (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '(' || nt.value === '[' || nt.value === '{' || opPrec[nt.value] !== undefined))
+                (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '++' || nt.value === '--' || nt.value === '(' || nt.value === '[' || nt.value === '{' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
                 const [val, j] = parseExpression(tokens, i)
