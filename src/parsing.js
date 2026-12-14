@@ -764,3 +764,5 @@ const parseTokens = (tokens) => {
 const parse = (code) => parseTokens(tokenize(code))
 
 export default parse
+
+export const debugTokens = (code) => tokenize(code)
