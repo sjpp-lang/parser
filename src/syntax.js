@@ -37,7 +37,6 @@ const importTitle = "#install" // будет типо #install abc as a
 const comments = [
     "// ", // js, c++
     "# ", // py
-    ": ", // assember x86
 ]
 
 const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
