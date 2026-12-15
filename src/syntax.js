@@ -40,10 +40,21 @@ const comments = [
 
 const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-const stringRegex = /^"([^"]*)"/
-const charRegex = /^'([^']*)'/
+const stringRegex = /^"((?:\\.|[^"\\])*)"/
+const charRegex = /^'((?:\\.|[^'\\])*)'/
 const numRegex = /^[0-9\.]+$/
 
+const escapeMap = {
+    "n": "\n",
+    "t": "\t",
+    "r": "\r",
+    "0": "\0",
+    "\\": "\\",
+    '"': '"',
+    "'": "'"
+}
+
+const unescapeString = (raw) => raw.replace(/\\(.)/g, (_, c) => escapeMap[c] !== undefined ? escapeMap[c] : c)
 
 const varCreatesSorted = [...varCreates].sort((a, b) => b.length - a.length)
 const funcCreates = [ // типо func name(args) {\ncode\n}
@@ -106,6 +117,7 @@ export {
     stringRegex,
     charRegex,
     numRegex,
+    unescapeString,
     varCreatesSorted,
     funcCreates,
     funcCreatesSorted,

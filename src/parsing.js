@@ -207,9 +207,17 @@ const tokenize = (code) => {
         }
         if (matched) continue
         const sm = code.slice(i).match(syntax.stringRegex)
-        if (sm) { tokens.push({ type: 'STRING', value: sm[1], pos: tokStart }); i += sm[0].length; continue }
+        if (sm) { tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart }); i += sm[0].length; continue }
         const cm = code.slice(i).match(syntax.charRegex)
-        if (cm) { tokens.push({ type: 'CHAR', value: cm[1], pos: tokStart }); i += cm[0].length; continue }
+        if (cm) {
+            const ch = syntax.unescapeString(cm[1])
+            if (ch.length !== 1) {
+                throw new SyntaxError(`SyntaxError: char literal must contain exactly one character${showPos(tokStart)}`)
+            }
+            tokens.push({ type: 'CHAR', value: ch, pos: tokStart })
+            i += cm[0].length
+            continue
+        }
 
         if (code[i] === '.' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
             tokens.push({ type: 'SYMBOL', value: '.', pos: tokStart })
@@ -245,6 +253,8 @@ const tokenize = (code) => {
             }
             continue
         }
+        if (code.startsWith('&&', i)) { tokens.push({ type: 'SYMBOL', value: '&&', pos: tokStart }); i += 2; continue }
+        if (code.startsWith('||', i)) { tokens.push({ type: 'SYMBOL', value: '||', pos: tokStart }); i += 2; continue }
         if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===', pos: tokStart }); i += 3; continue }
         if (code.startsWith('==', i)) { tokens.push({ type: 'SYMBOL', value: '==', pos: tokStart }); i += 2; continue }
         if (code.startsWith('!=', i)) { tokens.push({ type: 'SYMBOL', value: '!=', pos: tokStart }); i += 2; continue }
