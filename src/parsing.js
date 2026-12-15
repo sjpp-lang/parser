@@ -420,6 +420,30 @@ const parsePostfix = (tokens, i, node) => {
         }
         if (t && t.type === 'SYMBOL' && t.value === '.') {
             const nt = tokens[i + 1]
+            if (nt && nt.type === 'FUNC_CALL') {
+                // вызов метода: tokenzier уже съел "(" после имени метода
+                const methodName = nt.value
+                if (!syntax.varsNames.test(methodName)) {
+                    throw new SyntaxError(`NameError: invalid method name: "${methodName}"`)
+                }
+                i += 2
+                const args = []
+                if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
+                    i++
+                } else {
+                    while (true) {
+                        const [arg, k] = parseExpression(tokens, i)
+                        args.push(arg)
+                        i = k
+                        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+                        expectSymbol(tokens, i, ')')
+                        i++
+                        break
+                    }
+                }
+                node = { type: 'PROP_CALL', target: node, method: methodName, args: args }
+                continue
+            }
             if (!nt || nt.type !== 'IDENTIFIER') {
                 throw new SyntaxError(`SyntaxError: expected property name after "."`)
             }
@@ -681,17 +705,27 @@ const parseTokens = (tokens) => {
         } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '[' || tokens[i + 1].value === '.')) {
             let node
             ;[node, i] = parsePostfix(tokens, i + 1, { type: 'VARIABLE', value: t.value })
-            expectSymbol(tokens, i, '=')
-            i++
-            const [value, j] = parseExpression(tokens, i)
-            if (node.type === 'PROP') {
-                ast.push({ type: 'prop-assign', target: node, value: value })
-            } else if (node.type === 'INDEX') {
-                ast.push({ type: 'index-assign', target: node, value: value })
+            if (node.type === 'PROP_CALL') {
+                // вызов метода как отдельное утверждение
+                ast.push({
+                    type: 'method-call',
+                    target: node.target,
+                    method: node.method,
+                    args: node.args
+                })
             } else {
-                throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
+                expectSymbol(tokens, i, '=')
+                i++
+                const [value, j] = parseExpression(tokens, i)
+                if (node.type === 'PROP') {
+                    ast.push({ type: 'prop-assign', target: node, value: value })
+                } else if (node.type === 'INDEX') {
+                    ast.push({ type: 'index-assign', target: node, value: value })
+                } else {
+                    throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
+                }
+                i = j
             }
-            i = j
         } else if (t.type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '++' || tokens[i + 1].value === '--')) {
             const name = t.value
             if (!syntax.varsNames.test(name)) {
