@@ -225,6 +225,16 @@ const tokenize = (code) => {
         let j = i
         while (j < len && /[A-Za-z0-9_]/.test(code[j])) j++
         const word = code.slice(i, j)
+        if (word === 'try') {
+            tokens.push({ type: 'TRY', value: word, pos: tokStart })
+            i = j
+            continue
+        }
+        if (word === 'catch') {
+            tokens.push({ type: 'CATCH', value: word, pos: tokStart })
+            i = j
+            continue
+        }
         if (syntax.varsNames.test(word)) {
             if (code[j] === '(') {
                 tokens.push({ type: 'FUNC_CALL', value: word, pos: tokStart })
@@ -585,6 +595,45 @@ const parseWhileStatement = (tokens, i) => {
     return [{ type: 'while', cond: cond, body: body }, i]
 }
 
+const parseTryStatement = (tokens, i) => {
+    i++
+    expectSymbol(tokens, i, '{')
+    const closeIdx = findMatchingBrace(tokens, i)
+    const bodyTokens = tokens.slice(i + 1, closeIdx)
+    i = closeIdx + 1
+
+    if (!tokens[i] || tokens[i].type !== 'CATCH') {
+        const t = tokens[i]
+        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}` : "EOF"
+        throw new SyntaxError(`SyntaxError: expected "catch" after try block${shown ? `, got: ${shown}` : ""}`)
+    }
+    i++
+    expectSymbol(tokens, i, '(')
+    i++
+    if (tokens[i] && tokens[i].type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'IDENTIFIER') {
+        if (tokens[i].value !== 'Error') {
+            throw new SyntaxError(`SyntaxError: only "Error" is supported in catch, got "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+        }
+        i += 2
+    }
+    if (!tokens[i] || tokens[i].type !== 'IDENTIFIER') {
+        throw new SyntaxError(`SyntaxError: expected variable name in catch${tokens[i] && tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+    }
+    if (!syntax.varsNames.test(tokens[i].value)) {
+        throw new SyntaxError(`NameError: invalid name: "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+    }
+    const catchVar = tokens[i].value
+    i++
+    expectSymbol(tokens, i, ')')
+    i++
+    expectSymbol(tokens, i, '{')
+    const catchClose = findMatchingBrace(tokens, i)
+    const catchTokens = tokens.slice(i + 1, catchClose)
+    i = catchClose + 1
+
+    return [{ type: 'try-catch', body: parseTokens(bodyTokens), catchVar: catchVar, catchBody: parseTokens(catchTokens) }, i]
+}
+
 const parseTokens = (tokens) => {
     const ast = []
     let i = 0
@@ -676,6 +725,10 @@ const parseTokens = (tokens) => {
             ast.push(node)
         } else if (t.type === 'WHILE') {
             const [node, k] = parseWhileStatement(tokens, i)
+            i = k
+            ast.push(node)
+        } else if (t.type === 'TRY') {
+            const [node, k] = parseTryStatement(tokens, i)
             i = k
             ast.push(node)
         } else if (t.type === 'BREAK') {
