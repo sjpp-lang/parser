@@ -610,20 +610,30 @@ const parseTryStatement = (tokens, i) => {
     i++
     expectSymbol(tokens, i, '(')
     i++
-    if (tokens[i] && tokens[i].type === 'IDENTIFIER' && tokens[i + 1] && tokens[i + 1].type === 'IDENTIFIER') {
-        if (tokens[i].value !== 'Error') {
-            throw new SyntaxError(`SyntaxError: only "Error" is supported in catch, got "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+
+    let catchVar = null
+    if (tokens[i] && tokens[i].type === 'IDENTIFIER') {
+        if (tokens[i + 1] && tokens[i + 1].type === 'IDENTIFIER') {
+            // форма catch (Error e): первый идентификатор обязан быть "Error"
+            if (tokens[i].value !== 'Error') {
+                throw new SyntaxError(`SyntaxError: only "Error" is supported in catch, got "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+            }
+            catchVar = tokens[i + 1].value
+            i += 2
+        } else {
+            // форма catch (e)
+            catchVar = tokens[i].value
+            i++
         }
-        i += 2
     }
-    if (!tokens[i] || tokens[i].type !== 'IDENTIFIER') {
-        throw new SyntaxError(`SyntaxError: expected variable name in catch${tokens[i] && tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+    if (catchVar === null) {
+        const t = tokens[i]
+        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}` : "EOF"
+        throw new SyntaxError(`SyntaxError: expected variable name in catch${shown ? `, got: ${shown}` : ""}`)
     }
-    if (!syntax.varsNames.test(tokens[i].value)) {
-        throw new SyntaxError(`NameError: invalid name: "${tokens[i].value}"${tokens[i].pos !== undefined ? showPos(tokens[i].pos) : ""}`)
+    if (!syntax.varsNames.test(catchVar)) {
+        throw new SyntaxError(`NameError: invalid name: "${catchVar}"`)
     }
-    const catchVar = tokens[i].value
-    i++
     expectSymbol(tokens, i, ')')
     i++
     expectSymbol(tokens, i, '{')
