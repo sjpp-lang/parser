@@ -243,6 +243,21 @@ const tokenize = (code) => {
             i = j
             continue
         }
+        if (word === 'class') {
+            tokens.push({ type: 'CLASS', value: word, pos: tokStart })
+            i = j
+            continue
+        }
+        if (word === 'new') {
+            tokens.push({ type: 'NEW', value: word, pos: tokStart })
+            i = j
+            continue
+        }
+        if (word === 'this') {
+            tokens.push({ type: 'THIS', value: word, pos: tokStart })
+            i = j
+            continue
+        }
         if (syntax.varsNames.test(word)) {
             if (code[j] === '(') {
                 tokens.push({ type: 'FUNC_CALL', value: word, pos: tokStart })
@@ -395,6 +410,44 @@ const parsePrimary = (tokens, i) => {
     }
     if (t.type === 'IDENTIFIER') {
         return [{ type: 'VARIABLE', value: t.value }, i + 1]
+    }
+    if (t.type === 'THIS') {
+        return [{ type: 'THIS' }, i + 1]
+    }
+    if (t.type === 'NEW') {
+        const nt = tokens[i + 1]
+        let name = null
+        let k = i + 1
+        const args = []
+        if (nt && nt.type === 'FUNC_CALL') {
+            // токенайзер уже съел "(" после имени класса
+            name = nt.value
+            i += 2
+            if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') {
+                k = i + 1
+            } else {
+                while (true) {
+                    const [arg, m] = parseExpression(tokens, i)
+                    args.push(arg)
+                    i = m
+                    if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+                    expectSymbol(tokens, i, ')')
+                    k = i + 1
+                    break
+                }
+            }
+        } else if (nt && nt.type === 'IDENTIFIER') {
+            // форма new ClassName без аргументов
+            name = nt.value
+            k = i + 2
+        } else {
+            const shown = nt ? `${nt.type}${nt.value !== undefined ? ` "${nt.value}"` : ""}` : "EOF"
+            throw new SyntaxError(`SyntaxError: expected class name after "new", got: ${shown}`)
+        }
+        if (!syntax.varsNames.test(name)) {
+            throw new SyntaxError(`NameError: invalid class name: "${name}"`)
+        }
+        return [{ type: 'NEW', name, args }, k]
     }
     if (t.type === 'FUNC_CALL') {
         if (!syntax.varsNames.test(t.value)) {
@@ -678,6 +731,57 @@ const parseTryStatement = (tokens, i) => {
     return [{ type: 'try-catch', body: parseTokens(bodyTokens), catchVar: catchVar, catchBody: parseTokens(catchTokens) }, i]
 }
 
+const parseClassStatement = (tokens, i) => {
+    i++
+    const name = expectName(tokens, i, 'class')
+    i++
+    expectSymbol(tokens, i, '{')
+    const closeIdx = findMatchingBrace(tokens, i)
+    const bodyTokens = tokens.slice(i + 1, closeIdx)
+
+    const methods = []
+    let k = 0
+    while (k < bodyTokens.length) {
+        if (bodyTokens[k].type === 'SYMBOL' && bodyTokens[k].value === ';') { k++; continue }
+        const bt = bodyTokens[k]
+        if (bt.type !== 'FUNC_CALL') {
+            const shown = `${bt.type}${bt.value !== undefined ? ` "${bt.value}"` : ""}${bt.pos !== undefined ? showPos(bt.pos) : ""}`
+            throw new SyntaxError(`SyntaxError: expected method name in class body, got: ${shown}`)
+        }
+        const methodName = bt.value
+        if (!syntax.varsNames.test(methodName)) {
+            throw new SyntaxError(`NameError: invalid method name: "${methodName}"`)
+        }
+        k++
+        const params = []
+        if (bodyTokens[k] && bodyTokens[k].type === 'SYMBOL' && bodyTokens[k].value === ')') {
+            k++
+        } else {
+            while (true) {
+                const p = expectName(bodyTokens, k, `"${methodName}" (parameter)`)
+                params.push(p)
+                k++
+                if (bodyTokens[k] && bodyTokens[k].type === 'SYMBOL' && bodyTokens[k].value === ',') { k++; continue }
+                expectSymbol(bodyTokens, k, ')')
+                k++
+                break
+            }
+        }
+        expectSymbol(bodyTokens, k, '{')
+        const mClose = findMatchingBrace(bodyTokens, k)
+        const methodBody = parseTokens(bodyTokens.slice(k + 1, mClose))
+        k = mClose + 1
+        methods.push({
+            name: methodName,
+            params: params,
+            body: methodBody,
+            isCtor: methodName === 'constructor'
+        })
+    }
+
+    return [{ type: 'class-create', name: name, methods: methods }, closeIdx + 1]
+}
+
 const parseTokens = (tokens) => {
     const ast = []
     let i = 0
@@ -717,6 +821,30 @@ const parseTokens = (tokens) => {
             ;[node, i] = parsePostfix(tokens, i + 1, { type: 'VARIABLE', value: t.value })
             if (node.type === 'PROP_CALL') {
                 // вызов метода как отдельное утверждение
+                ast.push({
+                    type: 'method-call',
+                    target: node.target,
+                    method: node.method,
+                    args: node.args
+                })
+            } else {
+                expectSymbol(tokens, i, '=')
+                i++
+                const [value, j] = parseExpression(tokens, i)
+                if (node.type === 'PROP') {
+                    ast.push({ type: 'prop-assign', target: node, value: value })
+                } else if (node.type === 'INDEX') {
+                    ast.push({ type: 'index-assign', target: node, value: value })
+                } else {
+                    throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
+                }
+                i = j
+            }
+        } else if (t.type === 'THIS' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && tokens[i + 1].value === '.') {
+            // присваивание/вызов через this: this.prop = ..., this.meth(...)
+            let node
+            ;[node, i] = parsePostfix(tokens, i + 1, { type: 'THIS' })
+            if (node.type === 'PROP_CALL') {
                 ast.push({
                     type: 'method-call',
                     target: node.target,
@@ -785,6 +913,18 @@ const parseTokens = (tokens) => {
             const [node, k] = parseTryStatement(tokens, i)
             i = k
             ast.push(node)
+        } else if (t.type === 'CLASS') {
+            const [node, k] = parseClassStatement(tokens, i)
+            i = k
+            ast.push(node)
+        } else if (t.type === 'NEW') {
+            const [node, k] = parsePrimary(tokens, i)
+            i = k
+            ast.push({
+                type: 'new-call',
+                name: node.name,
+                args: node.args
+            })
         } else if (t.type === 'BREAK') {
             i++
             ast.push({ type: 'break' })
@@ -814,6 +954,7 @@ const parseTokens = (tokens) => {
                 nt.type === 'STRING' || nt.type === 'NUMBER' || nt.type === 'CHAR' ||
                 nt.type === 'TRUE' || nt.type === 'FALSE' ||
                 nt.type === 'IDENTIFIER' || nt.type === 'FUNC_CALL' || nt.type === 'NOT' ||
+                nt.type === 'NEW' || nt.type === 'THIS' ||
                 (nt.type === 'SYMBOL' && (nt.value === '-' || nt.value === '++' || nt.value === '--' || nt.value === '(' || nt.value === '[' || nt.value === '{' || opPrec[nt.value] !== undefined))
             )
             if (startsValue) {
@@ -878,6 +1019,8 @@ const parseTokens = (tokens) => {
                 params: params,
                 body: parseTokens(bodyTokens)
             })
+        } else if (t.type === 'THIS') {
+            throw new SyntaxError(`SyntaxError: unexpected "this" outside of class method${t.pos !== undefined ? showPos(t.pos) : ""}`)
         } else {
             throw new SyntaxError(`TokenError: unexpected token: ${t.type}`)
         }
