@@ -44,27 +44,23 @@ const tokenize = (code) => {
     const len = code.length
 
     while (i < len) {
-        if (code[i] === ' ' || code[i] === '\t' || code[i] === '\n') {
+        if (code[i] === ' ' || code[i] === '\t' || code[i] === '\n' || code[i] === '\r') {
             i++
             continue
         }
+        const tokStart = i
+
         if (code[i] === '#' && (i === 0 || code[i - 1] === '\n')) {
             while (i < len && code[i] !== '\n') i++
             continue
         }
-        if (code[i] === '#' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
-            let j = i + 1
-            while (j < len && isWordChar(code[j])) j++
-            tokens.push({ type: 'PRIVATE_NAME', value: code.slice(i + 1, j), pos: i })
-            i = j
-            continue
-        }
-        const tokStart = i
+
         if (code.startsWith(syntax.importTitle, i)) {
             tokens.push({ type: 'IMPORT', value: syntax.importTitle, pos: tokStart })
             i += syntax.importTitle.length
             continue
         }
+
         let skipped = false
         for (const c of syntax.comments) {
             if (code.slice(i, i + c.length) === c) {
@@ -76,79 +72,28 @@ const tokenize = (code) => {
             }
         }
         if (skipped) continue
+
+        const kw = (list, type) => {
+            for (const k of list) {
+                if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
+                    tokens.push({ type: type, value: k, pos: tokStart })
+                    i += k.length
+                    return true
+                }
+            }
+            return false
+        }
+
+        if (kw(syntax.funcCreatesSorted, 'FUNC')) continue
+        if (kw(syntax.returnKeywordsSorted, 'RETURN')) continue
+        if (kw(syntax.ifKeywordsSorted, 'IF')) continue
+        if (kw(syntax.elseKeywordsSorted, 'ELSE')) continue
+        if (kw(syntax.whileKeywordsSorted, 'WHILE')) continue
+        if (kw(syntax.forKeywordsSorted, 'FOR')) continue
+        if (kw(syntax.breakKeywordsSorted, 'BREAK')) continue
+        if (kw(syntax.continueKeywordsSorted, 'CONTINUE')) continue
+
         let matched = false
-        for (const f of syntax.funcCreatesSorted) {
-            if (code.startsWith(f, i) && !isWordChar(code[i + f.length] || ' ')) {
-                tokens.push({ type: 'FUNC', value: f, pos: tokStart })
-                i += f.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const r of syntax.returnKeywordsSorted) {
-            if (code.startsWith(r, i) && !isWordChar(code[i + r.length] || ' ')) {
-                tokens.push({ type: 'RETURN', value: r, pos: tokStart })
-                i += r.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.ifKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'IF', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.elseKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'ELSE', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.whileKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'WHILE', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.forKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'FOR', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.breakKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'BREAK', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.continueKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'CONTINUE', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
         for (const k of syntax.notKeywords) {
             if (code.startsWith(k, i)) {
                 if (k === '!') {
@@ -167,24 +112,10 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
-        for (const k of syntax.eventKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'EVENT', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
-        for (const k of syntax.sendKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: 'SEND', value: k, pos: tokStart })
-                i += k.length
-                matched = true
-                break
-            }
-        }
-        if (matched) continue
+
+        if (kw(syntax.eventKeywordsSorted, 'EVENT')) continue
+        if (kw(syntax.sendKeywordsSorted, 'SEND')) continue
+
         for (const k of valueKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: valueKeywords[k], value: k, pos: tokStart })
@@ -194,6 +125,7 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+
         for (const type of syntax.varCreatesSorted) {
             if (code.startsWith(type, i)) {
                 const next = code[i + type.length] || ' '
@@ -204,8 +136,7 @@ const tokenize = (code) => {
                     while (j < len && syntax.numRegex.test(code[j])) j++
                     tokens.push({ type: 'TYPE_WITH_NUMBER', value: code.slice(i, j), pos: tokStart })
                     i = j
-                } else if (isWord) {
-                } else {
+                } else if (!isWord) {
                     tokens.push({ type: 'TYPE', value: type, pos: tokStart })
                     i += type.length
                 }
@@ -216,8 +147,13 @@ const tokenize = (code) => {
             }
         }
         if (matched) continue
+
         const sm = code.slice(i).match(syntax.stringRegex)
-        if (sm) { tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart }); i += sm[0].length; continue }
+        if (sm) {
+            tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart })
+            i += sm[0].length
+            continue
+        }
         const cm = code.slice(i).match(syntax.charRegex)
         if (cm) {
             const ch = syntax.unescapeString(cm[1])
@@ -229,45 +165,37 @@ const tokenize = (code) => {
             continue
         }
 
-        if (code[i] === '.' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
+        if (code[i] === '#' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
+            let j = i + 1
+            while (j < len && isWordChar(code[j])) j++
+            tokens.push({ type: 'PRIVATE_NAME', value: code.slice(i + 1, j), pos: tokStart })
+            i = j
+            continue
+        }
+
+        if (code[i] === '.' && /[A-Za-z_#]/.test(code[i + 1] || ' ')) {
             tokens.push({ type: 'SYMBOL', value: '.', pos: tokStart })
             i++
             continue
         }
+
         if (syntax.numRegex.test(code[i])) {
             let num = ''
             while (i < len && syntax.numRegex.test(code[i])) { num += code[i]; i++ }
             tokens.push({ type: 'NUMBER', value: num, pos: tokStart })
             continue
         }
+
         let j = i
         while (j < len && /[A-Za-z0-9_]/.test(code[j])) j++
         const word = code.slice(i, j)
-        if (word === 'try') {
-            tokens.push({ type: 'TRY', value: word, pos: tokStart })
-            i = j
-            continue
-        }
-        if (word === 'catch') {
-            tokens.push({ type: 'CATCH', value: word, pos: tokStart })
-            i = j
-            continue
-        }
-        if (word === 'class') {
-            tokens.push({ type: 'CLASS', value: word, pos: tokStart })
-            i = j
-            continue
-        }
-        if (word === 'new') {
-            tokens.push({ type: 'NEW', value: word, pos: tokStart })
-            i = j
-            continue
-        }
-        if (word === 'this') {
-            tokens.push({ type: 'THIS', value: word, pos: tokStart })
-            i = j
-            continue
-        }
+
+        if (word === 'try') { tokens.push({ type: 'TRY', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'catch') { tokens.push({ type: 'CATCH', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'class') { tokens.push({ type: 'CLASS', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'new') { tokens.push({ type: 'NEW', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
+
         if (syntax.varsNames.test(word)) {
             if (code[j] === '(') {
                 tokens.push({ type: 'FUNC_CALL', value: word, pos: tokStart })
@@ -278,6 +206,7 @@ const tokenize = (code) => {
             }
             continue
         }
+
         if (code.startsWith('&&', i)) { tokens.push({ type: 'SYMBOL', value: '&&', pos: tokStart }); i += 2; continue }
         if (code.startsWith('||', i)) { tokens.push({ type: 'SYMBOL', value: '||', pos: tokStart }); i += 2; continue }
         if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===', pos: tokStart }); i += 3; continue }
@@ -425,36 +354,16 @@ const parsePrimary = (tokens, i) => {
     }
     if (t.type === 'NEW') {
         const nt = tokens[i + 1]
-        if (nt && nt.type === 'FUNC_CALL') {
+        if (nt && (nt.type === 'FUNC_CALL' || nt.type === 'IDENTIFIER')) {
             const name = nt.value
             if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid class name: "${name}"`)
+                throw new SyntaxError(`NameError: invalid class name: "${name}"${nt.pos !== undefined ? showPos(nt.pos) : ""}`)
             }
             let k = i + 2
-            const args = []
-            if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') {
+            if (nt.type === 'IDENTIFIER') {
+                expectSymbol(tokens, k, '(')
                 k++
-            } else {
-                while (true) {
-                    const [arg, m] = parseExpression(tokens, k)
-                    args.push(arg)
-                    k = m
-                    if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k++; continue }
-                    expectSymbol(tokens, k, ')')
-                    k++
-                    break
-                }
             }
-            return [{ type: 'NEW', name: name, args: args }, k]
-        }
-        if (nt && nt.type === 'IDENTIFIER') {
-            const name = nt.value
-            if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid class name: "${name}"`)
-            }
-            let k = i + 2
-            expectSymbol(tokens, k, '(')
-            k++
             const args = []
             if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') {
                 k++
@@ -513,6 +422,11 @@ const parsePostfix = (tokens, i, node) => {
         }
         if (t && t.type === 'SYMBOL' && t.value === '.') {
             const nt = tokens[i + 1]
+            if (nt && nt.type === 'PRIVATE_NAME') {
+                node = { type: 'PROP', target: node, key: nt.value, private: true }
+                i += 2
+                continue
+            }
             if (nt && nt.type === 'FUNC_CALL') {
                 const methodName = nt.value
                 if (!syntax.varsNames.test(methodName)) {
