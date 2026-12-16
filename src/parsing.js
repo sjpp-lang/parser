@@ -414,8 +414,33 @@ const parsePrimary = (tokens, i) => {
     }
     if (t.type === 'NEW') {
         const nt = tokens[i + 1]
+        if (nt && nt.type === 'FUNC_CALL') {
+            const name = nt.value
+            if (!syntax.varsNames.test(name)) {
+                throw new SyntaxError(`NameError: invalid class name: "${name}"`)
+            }
+            let k = i + 2
+            const args = []
+            if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') {
+                k++
+            } else {
+                while (true) {
+                    const [arg, m] = parseExpression(tokens, k)
+                    args.push(arg)
+                    k = m
+                    if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k++; continue }
+                    expectSymbol(tokens, k, ')')
+                    k++
+                    break
+                }
+            }
+            return [{ type: 'NEW', name: name, args: args }, k]
+        }
         if (nt && nt.type === 'IDENTIFIER') {
             const name = nt.value
+            if (!syntax.varsNames.test(name)) {
+                throw new SyntaxError(`NameError: invalid class name: "${name}"`)
+            }
             let k = i + 2
             expectSymbol(tokens, k, '(')
             k++
@@ -433,7 +458,7 @@ const parsePrimary = (tokens, i) => {
                     break
                 }
             }
-            return [{ type: 'NEW', name, args }, k]
+            return [{ type: 'NEW', name: name, args: args }, k]
         }
         const shown = nt ? `${nt.type}${nt.value !== undefined ? ` "${nt.value}"` : ""}` : "EOF"
         throw new SyntaxError(`SyntaxError: expected class name after "new", got: ${shown}`)
