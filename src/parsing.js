@@ -48,6 +48,17 @@ const tokenize = (code) => {
             i++
             continue
         }
+        if (code[i] === '#' && (i === 0 || code[i - 1] === '\n')) {
+            while (i < len && code[i] !== '\n') i++
+            continue
+        }
+        if (code[i] === '#' && /[A-Za-z_]/.test(code[i + 1] || ' ')) {
+            let j = i + 1
+            while (j < len && isWordChar(code[j])) j++
+            tokens.push({ type: 'PRIVATE_NAME', value: code.slice(i + 1, j), pos: i })
+            i = j
+            continue
+        }
         const tokStart = i
         if (code.startsWith(syntax.importTitle, i)) {
             tokens.push({ type: 'IMPORT', value: syntax.importTitle, pos: tokStart })
@@ -488,6 +499,11 @@ const parsePrimary = (tokens, i) => {
 const parsePostfix = (tokens, i, node) => {
     while (true) {
         const t = tokens[i]
+        if (t && t.type === 'PRIVATE_NAME') {
+            node = { type: 'PROP', target: node, key: t.value, private: true }
+            i++
+            continue
+        }
         if (t && t.type === 'SYMBOL' && t.value === '[') {
             const [idx, k] = parseExpression(tokens, i + 1)
             expectSymbol(tokens, k, ']')
@@ -751,10 +767,30 @@ const parseClassStatement = (tokens, i) => {
     const bodyTokens = tokens.slice(i + 1, closeIdx)
 
     const methods = []
+    const privateFields = []
     let k = 0
     while (k < bodyTokens.length) {
         if (bodyTokens[k].type === 'SYMBOL' && bodyTokens[k].value === ';') { k++; continue }
         const bt = bodyTokens[k]
+        if (bt.type === 'PRIVATE_NAME') {
+            const fname = bt.value
+            if (!syntax.varsNames.test(fname)) {
+                throw new SyntaxError(`NameError: invalid private field name: "${fname}"`)
+            }
+            if (privateFields.some(f => f.name === fname)) {
+                throw new SyntaxError(`SyntaxError: private field "#${fname}" is already declared in class ${name}${bt.pos !== undefined ? showPos(bt.pos) : ""}`)
+            }
+            k++
+            let init = null
+            if (bodyTokens[k] && bodyTokens[k].type === 'SYMBOL' && bodyTokens[k].value === '=') {
+                k++
+                const [v, m2] = parseExpression(bodyTokens, k)
+                init = v
+                k = m2
+            }
+            privateFields.push({ name: fname, init: init })
+            continue
+        }
         if (bt.type !== 'FUNC_CALL') {
             const shown = `${bt.type}${bt.value !== undefined ? ` "${bt.value}"` : ""}${bt.pos !== undefined ? showPos(bt.pos) : ""}`
             throw new SyntaxError(`SyntaxError: expected method name in class body, got: ${shown}`)
@@ -790,7 +826,7 @@ const parseClassStatement = (tokens, i) => {
         })
     }
 
-    return [{ type: 'class-create', name: name, methods: methods }, closeIdx + 1]
+    return [{ type: 'class-create', name: name, methods: methods, privateFields: privateFields }, closeIdx + 1]
 }
 
 const parseTokens = (tokens) => {
@@ -850,7 +886,7 @@ const parseTokens = (tokens) => {
                 }
                 i = j
             }
-        } else if (t.type === 'THIS' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '[' || tokens[i + 1].value === '.')) {
+        } else if (t.type === 'THIS' && tokens[i + 1] && (tokens[i + 1].type === 'PRIVATE_NAME' || (tokens[i + 1].type === 'SYMBOL' && (tokens[i + 1].value === '[' || tokens[i + 1].value === '.')))) {
             let node
             ;[node, i] = parsePostfix(tokens, i + 1, { type: 'THIS' })
             if (i < tokens.length && tokens[i].type === 'SYMBOL' && tokens[i].value === '=') {
