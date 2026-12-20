@@ -31,7 +31,7 @@ const varCreates = [ // будет типо const abc = "def"
     "array", //analog list
 ]
 //also sprite type but it uses other cmd
-const importTitle = "#install" // будет типо #install abc as a
+const installTitle = "#install" // будет типо #install abc as a
 
 const comments = [
     "// ", // js, c++
@@ -111,7 +111,7 @@ const notKeywordsSorted = [...notKeywords].sort((a, b) => b.length - a.length)
 
 export {
     varCreates,
-    importTitle,
+    installTitle,
     comments,
     varsNames,
     stringRegex,

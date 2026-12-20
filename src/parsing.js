@@ -65,7 +65,7 @@ export const tokenize = (code) => {
             continue
         }
         const tokStart = i
-        const installStr = syntax.importTitle.startsWith('#') ? syntax.importTitle : '#' + syntax.importTitle
+        const installStr = syntax.installTitle.startsWith('#') ? syntax.installTitle : '#' + syntax.installTitle
         if (code.startsWith(installStr, i)) {
             tokens.push({ type: 'IMPORT', value: installStr, pos: tokStart })
             i += installStr.length
@@ -763,7 +763,7 @@ const parseSend = (tokens, i) => {
 }
 
 const parseImportStmt = (tokens, i) => {
-    const moduleName = expectName(tokens, i + 1, syntax.importTitle)
+    const moduleName = expectName(tokens, i + 1, syntax.installTitle)
     if (!tokens[i + 2] || tokens[i + 2].type !== 'AS') {
         throw new SyntaxError(`SyntaxError: expected "as" after module name${tokens[i + 2] && tokens[i + 2].pos !== undefined ? showPos(tokens[i + 2].pos) : ""}`)
     }
