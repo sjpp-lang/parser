@@ -10,7 +10,7 @@ const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch)
 const opPrec = {
     "||": -2,
     "&&": -1,
-    "==": 0, "===": 0, "!=": 0, ">": 0, "<": 0, ">=": 0, "<=": 0,
+    "==": 0, "===": 0, "!=": 0, "!==": 0, ">": 0, "<": 0, ">=": 0, "<=": 0,
     "+": 1, "-": 1,
     "*": 2, "/": 2, "%": 2,
     "**": 3
@@ -19,6 +19,13 @@ const rightAssoc = new Set(["**"])
 
 const valueKeywords = { true: 'TRUE', false: 'FALSE' }
 const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
+
+const canEndStatement = (tok) => {
+    if (!tok) return false
+    if (['NUMBER', 'STRING', 'CHAR', 'TRUE', 'FALSE', 'IDENTIFIER', 'THIS'].includes(tok.type)) return true
+    if (tok.type === 'SYMBOL' && [')', ']', '}', '++', '--'].includes(tok.value)) return true
+    return false
+}
 
 const showPos = (pos) => {
     if (!src) return ''
@@ -46,7 +53,14 @@ export const tokenize = (code) => {
     const len = code.length
 
     while (i < len) {
-        if (code[i] === ' ' || code[i] === '\t' || code[i] === '\n' || code[i] === '\r') {
+        if (code[i] === ' ' || code[i] === '\t' || code[i] === '\r') {
+            i++
+            continue
+        }
+        if (code[i] === '\n') {
+            if (canEndStatement(tokens[tokens.length - 1])) {
+                tokens.push({ type: 'NL', pos: i })
+            }
             i++
             continue
         }
@@ -247,18 +261,14 @@ export const tokenize = (code) => {
         if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
         if (word === 'as') { tokens.push({ type: 'AS', value: word, pos: tokStart }); i = j; continue }
         if (syntax.varsNames.test(word)) {
-            if (code[j] === '(') {
-                tokens.push({ type: 'FUNC_CALL', value: word, pos: tokStart })
-                i = j + 1
-            } else {
-                tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
-                i = j
-            }
+            tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
+            i = j
             continue
         }
         if (code.startsWith('&&', i)) { tokens.push({ type: 'SYMBOL', value: '&&', pos: tokStart }); i += 2; continue }
         if (code.startsWith('||', i)) { tokens.push({ type: 'SYMBOL', value: '||', pos: tokStart }); i += 2; continue }
         if (code.startsWith('===', i)) { tokens.push({ type: 'SYMBOL', value: '===', pos: tokStart }); i += 3; continue }
+        if (code.startsWith('!==', i)) { tokens.push({ type: 'SYMBOL', value: '!==', pos: tokStart }); i += 3; continue }
         if (code.startsWith('==', i)) { tokens.push({ type: 'SYMBOL', value: '==', pos: tokStart }); i += 2; continue }
         if (code.startsWith('!=', i)) { tokens.push({ type: 'SYMBOL', value: '!=', pos: tokStart }); i += 2; continue }
         if (code.startsWith('<=', i)) { tokens.push({ type: 'SYMBOL', value: '<=', pos: tokStart }); i += 2; continue }
@@ -326,12 +336,6 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
         }
         if (t && t.type === 'SYMBOL' && t.value === '.') {
             const nt = tokens[i + 1]
-            if (nt && nt.type === 'FUNC_CALL') {
-                const [args, k] = parseArgsFrom(tokens, i + 2)
-                node = { type: 'PROP_CALL', target: node, method: nt.value, args }
-                i = k
-                continue
-            }
             if (nt && nt.type === 'IDENTIFIER') {
                 if (tokens[i + 2] && tokens[i + 2].type === 'SYMBOL' && tokens[i + 2].value === '(') {
                     const [args, k] = parseArgsFrom(tokens, i + 3)
@@ -355,6 +359,16 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
             expectSymbol(tokens, k, ']')
             node = { type: 'INDEX', target: node, index: idx }
             i = k + 1
+            continue
+        }
+        if (t && t.type === 'SYMBOL' && t.value === '(') {
+            const [args, k] = parseArgsFrom(tokens, i + 1)
+            if (node.type === 'VARIABLE') {
+                node = { type: 'FUNC_CALL', name: node.value, args }
+            } else {
+                node = { type: 'CALL', callee: node, args }
+            }
+            i = k
             continue
         }
         return [node, i]
@@ -387,20 +401,8 @@ const parsePrimary = (tokens, i, opts = {}) => {
     if (t.type === 'FALSE') return [{ type: 'FALSE' }, i + 1]
     if (t.type === 'IDENTIFIER') return [{ type: 'VARIABLE', value: t.value }, i + 1]
     if (t.type === 'THIS') return [{ type: 'THIS' }, i + 1]
-    if (t.type === 'FUNC_CALL') {
-        const [args, k] = parseArgsFrom(tokens, i + 1)
-        return [{ type: 'FUNC_CALL', name: t.value, args }, k]
-    }
     if (t.type === 'NEW') {
         const nt = tokens[i + 1]
-        if (nt && nt.type === 'FUNC_CALL') {
-            const name = nt.value
-            if (!syntax.varsNames.test(name)) {
-                throw new SyntaxError(`NameError: invalid class name: "${name}"`)
-            }
-            const [args, k] = parseArgsFrom(tokens, i + 2)
-            return [{ type: 'NEW', name: name, args: args }, k]
-        }
         if (nt && nt.type === 'IDENTIFIER') {
             const name = nt.value
             if (!syntax.varsNames.test(name)) {
@@ -534,6 +536,7 @@ const parseStatements = (tokens, i, stopTokens) => {
     while (i < tokens.length) {
         const t = tokens[i]
         if (t.type === 'SYMBOL' && stopTokens.includes(t.value)) break
+        if (t.type === 'NL') { i++; continue }
         const [stmt, k] = parseStatement(tokens, i)
         stmts.push(stmt)
         i = k
@@ -559,7 +562,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'ELSE') {
         throw new SyntaxError(`SyntaxError: unexpected "else"${t.pos !== undefined ? showPos(t.pos) : ""}`)
     }
-    if (t.type === 'IDENTIFIER' || t.type === 'THIS' || t.type === 'FUNC_CALL' || t.type === 'PRIVATE_NAME' || t.type === 'NOT' || t.type === 'NUMBER' || t.type === 'STRING' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE' || t.type === 'NEW' || (t.type === 'SYMBOL' && (t.value === '(' || t.value === '-' || t.value === '++' || t.value === '--'))) {
+    if (t.type === 'IDENTIFIER' || t.type === 'THIS' || t.type === 'PRIVATE_NAME' || t.type === 'NOT' || t.type === 'NUMBER' || t.type === 'STRING' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE' || t.type === 'NEW' || (t.type === 'SYMBOL' && (t.value === '(' || t.value === '-' || t.value === '++' || t.value === '--'))) {
         return parseExprStatement(tokens, i)
     }
     throw new SyntaxError(`SyntaxError: unexpected token: ${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}`)
@@ -587,11 +590,19 @@ const parseExprStatement = (tokens, i) => {
     throw new SyntaxError(`SyntaxError: expected assignment or call${nt && nt.pos !== undefined ? showPos(nt.pos) : ""}`)
 }
 
+const defaultFor = (prefix) => {
+    if (prefix === 'bool') return { type: 'FALSE' }
+    if (prefix === 'list' || prefix === 'array') return { type: 'LIST', items: [] }
+    if (prefix === 'object') return { type: 'OBJECT', props: [] }
+    if (prefix.startsWith('str') || prefix === 'char' || prefix === 'base64') return { type: 'STRING', value: '' }
+    return { type: 'NUMBER', value: '0' }
+}
+
 const parseVarCreate = (tokens, i) => {
     const prefix = tokens[i].value
     const name = expectName(tokens, i + 1, "declaration")
     let k = i + 2
-    let value = { type: 'NUMBER', value: '0' }
+    let value = defaultFor(prefix)
     if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === '=') {
         const [v, k2] = parseExpression(tokens, k + 1, 0, {})
         value = v
@@ -601,19 +612,7 @@ const parseVarCreate = (tokens, i) => {
 }
 
 const parseFuncCreate = (tokens, i) => {
-    let name = null
-    let k = i + 1
-    const t = tokens[k]
-    if (t && t.type === 'FUNC_CALL') {
-        name = t.value
-        if (!syntax.varsNames.test(name)) {
-            throw new SyntaxError(`NameError: invalid function name: "${name}"`)
-        }
-        const [params, k2] = parseParams(tokens, k + 1)
-        const [body, k3] = parseBlock(tokens, k2)
-        return [{ type: 'func-create', name, params, body }, k3]
-    }
-    name = expectName(tokens, i + 1, "func")
+    const name = expectName(tokens, i + 1, "func")
     expectSymbol(tokens, i + 2, '(')
     const [params, k4] = parseParams(tokens, i + 3)
     const [body, k5] = parseBlock(tokens, k4)
@@ -684,7 +683,7 @@ const parseFor = (tokens, i) => {
 
 const parseReturn = (tokens, i) => {
     const nt = tokens[i + 1]
-    if (!nt || (nt.type === 'SYMBOL' && nt.value === '}')) {
+    if (!nt || nt.type === 'NL' || (nt.type === 'SYMBOL' && nt.value === '}')) {
         return [{ type: 'return', value: null }, i + 1]
     }
     const [v, k] = parseExpression(tokens, i + 1, 0, { stopBrace: true })
@@ -759,9 +758,9 @@ const parseClassStmt = (tokens, i) => {
             privateFields.push({ name: fname, init: init })
             continue
         }
-        if (t.type === 'FUNC_CALL') {
+        if (t.type === 'IDENTIFIER' && tokens[k + 1] && tokens[k + 1].type === 'SYMBOL' && tokens[k + 1].value === '(') {
             const isCtor = t.value === 'constructor'
-            const [params, k2] = parseParams(tokens, k + 1)
+            const [params, k2] = parseParams(tokens, k + 2)
             const [body, k3] = parseBlock(tokens, k2)
             methods.push({ name: t.value, params, body, isCtor })
             k = k3
