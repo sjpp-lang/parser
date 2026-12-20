@@ -1,5 +1,6 @@
 const varCreates = [ // будет типо const abc = "def"
     "universal",
+    "uni",
     "const",
     "int",
     "int4",
