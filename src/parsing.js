@@ -71,6 +71,12 @@ export const tokenize = (code) => {
             i += installStr.length
             continue
         }
+        const importStr = syntax.importTitle.startsWith('#') ? syntax.importTitle : '#' + syntax.importTitle
+        if (code.startsWith(importStr, i)) {
+            tokens.push({ type: 'IMPORT_FROM', value: importStr, pos: tokStart })
+            i += importStr.length
+            continue
+        }
         let skipped = false
         for (const c of sortedComments) {
             if (code.slice(i, i + c.length) === c) {
@@ -261,6 +267,7 @@ export const tokenize = (code) => {
         if (word === 'new') { tokens.push({ type: 'NEW', value: word, pos: tokStart }); i = j; continue }
         if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
         if (word === 'as') { tokens.push({ type: 'AS', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'from') { tokens.push({ type: 'FROM', value: word, pos: tokStart }); i = j; continue }
         if (word === 'foreach') { tokens.push({ type: 'FOREACH', value: word, pos: tokStart }); i = j; continue }
         if (syntax.varsNames.test(word)) {
             tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
@@ -553,6 +560,7 @@ const parseStatements = (tokens, i, stopTokens) => {
 const parseStatement = (tokens, i) => {
     const t = tokens[i]
     if (t.type === 'IMPORT') return parseImportStmt(tokens, i)
+    if (t.type === 'IMPORT_FROM') return parseImportFrom(tokens, i)
     if (t.type === 'TYPE' || t.type === 'TYPE_WITH_NUMBER') return parseVarCreate(tokens, i)
     if (t.type === 'FUNC') return parseFuncCreate(tokens, i)
     if (t.type === 'CLASS') return parseClassStmt(tokens, i)
@@ -767,8 +775,24 @@ const parseImportStmt = (tokens, i) => {
     if (!tokens[i + 2] || tokens[i + 2].type !== 'AS') {
         throw new SyntaxError(`SyntaxError: expected "as" after module name${tokens[i + 2] && tokens[i + 2].pos !== undefined ? showPos(tokens[i + 2].pos) : ""}`)
     }
-    const alias = expectName(tokens, i + 3, "as")
+    const alias = expectName(tokens, i + 3, syntax.asTitle)
     return [{ type: 'import', module: moduleName, as: alias }, i + 4]
+}
+
+const parseImportFrom = (tokens, i) => {
+    const name = expectName(tokens, i + 1, syntax.importTitle)
+    if (!tokens[i + 2] || tokens[i + 2].type !== 'FROM') {
+        throw new SyntaxError(`SyntaxError: expected "from" after import name${tokens[i + 2] && tokens[i + 2].pos !== undefined ? showPos(tokens[i + 2].pos) : ""}`)
+    }
+    const mod = tokens[i + 3]
+    if (!mod || mod.type !== 'STRING') {
+        throw new SyntaxError(`SyntaxError: expected module name in quotes after "from"${mod && mod.pos !== undefined ? showPos(mod.pos) : ""}`)
+    }
+    if (!tokens[i + 4] || tokens[i + 4].type !== 'AS') {
+        throw new SyntaxError(`SyntaxError: expected "as" after module name${tokens[i + 4] && tokens[i + 4].pos !== undefined ? showPos(tokens[i + 4].pos) : ""}`)
+    }
+    const alias = expectName(tokens, i + 5, syntax.asTitle)
+    return [{ type: 'import-from', key: name, module: mod.value, as: alias }, i + 6]
 }
 
 const parseClassStmt = (tokens, i) => {

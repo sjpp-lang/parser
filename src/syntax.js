@@ -32,6 +32,9 @@ const varCreates = [ // будет типо const abc = "def"
 ]
 //also sprite type but it uses other cmd
 const installTitle = "#install" // будет типо #install abc as a
+const importTitle = "#import" // будет типо #import abc from "module" as a
+const asTitle = "as"
+const fromTitle = "from"
 
 const comments = [
     "// ", // js, c++
@@ -112,6 +115,9 @@ const notKeywordsSorted = [...notKeywords].sort((a, b) => b.length - a.length)
 export {
     varCreates,
     installTitle,
+    importTitle,
+    asTitle,
+    fromTitle,
     comments,
     varsNames,
     stringRegex,
