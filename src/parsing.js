@@ -20,13 +20,6 @@ const rightAssoc = new Set(["**"])
 const valueKeywords = { true: 'TRUE', false: 'FALSE' }
 const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
 
-const canEndStatement = (tok) => {
-    if (!tok) return false
-    if (['NUMBER', 'STRING', 'CHAR', 'TRUE', 'FALSE', 'IDENTIFIER', 'THIS'].includes(tok.type)) return true
-    if (tok.type === 'SYMBOL' && [')', ']', '}', '++', '--'].includes(tok.value)) return true
-    return false
-}
-
 const showPos = (pos) => {
     if (!src) return ''
     let line = 1
@@ -46,6 +39,14 @@ const literalHint = () => {
     return `, object literal opened here:${showPos(objStack[objStack.length - 1])}`
 }
 
+const canEndStatement = (tok) => {
+    if (!tok) return false
+    if (['NUMBER', 'STRING', 'CHAR', 'TRUE', 'FALSE', 'IDENTIFIER',
+         'FUNC_CALL', 'THIS'].includes(tok.type)) return true
+    if (tok.type === 'SYMBOL' && [')', ']', '}', '++', '--'].includes(tok.value)) return true
+    return false
+}
+
 export const tokenize = (code) => {
     src = code
     const tokens = []
@@ -58,9 +59,8 @@ export const tokenize = (code) => {
             continue
         }
         if (code[i] === '\n') {
-            if (canEndStatement(tokens[tokens.length - 1])) {
-                tokens.push({ type: 'NL', pos: i })
-            }
+            const prev = tokens[tokens.length - 1]
+            if (canEndStatement(prev)) tokens.push({ type: 'NL', pos: i })
             i++
             continue
         }
@@ -158,7 +158,7 @@ export const tokenize = (code) => {
         for (const k of syntax.notKeywords) {
             if (code.startsWith(k, i)) {
                 if (k === '!') {
-                    if (code.startsWith('!=', i)) continue
+                    if (code.startsWith('!=', i) || code.startsWith('!==', i)) continue
                     tokens.push({ type: 'NOT', value: k, pos: tokStart })
                     i += k.length
                     matched = true
@@ -260,6 +260,7 @@ export const tokenize = (code) => {
         if (word === 'new') { tokens.push({ type: 'NEW', value: word, pos: tokStart }); i = j; continue }
         if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
         if (word === 'as') { tokens.push({ type: 'AS', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'foreach') { tokens.push({ type: 'FOREACH', value: word, pos: tokStart }); i = j; continue }
         if (syntax.varsNames.test(word)) {
             tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
             i = j
@@ -401,6 +402,10 @@ const parsePrimary = (tokens, i, opts = {}) => {
     if (t.type === 'FALSE') return [{ type: 'FALSE' }, i + 1]
     if (t.type === 'IDENTIFIER') return [{ type: 'VARIABLE', value: t.value }, i + 1]
     if (t.type === 'THIS') return [{ type: 'THIS' }, i + 1]
+    if (t.type === 'FUNC_CALL') {
+        const [args, k] = parseArgsFrom(tokens, i + 1)
+        return [{ type: 'FUNC_CALL', name: t.value, args }, k]
+    }
     if (t.type === 'NEW') {
         const nt = tokens[i + 1]
         if (nt && nt.type === 'IDENTIFIER') {
@@ -535,8 +540,8 @@ const parseStatements = (tokens, i, stopTokens) => {
     const stmts = []
     while (i < tokens.length) {
         const t = tokens[i]
-        if (t.type === 'SYMBOL' && stopTokens.includes(t.value)) break
         if (t.type === 'NL') { i++; continue }
+        if (t.type === 'SYMBOL' && stopTokens.includes(t.value)) break
         const [stmt, k] = parseStatement(tokens, i)
         stmts.push(stmt)
         i = k
@@ -553,6 +558,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'IF') return parseIf(tokens, i)
     if (t.type === 'WHILE') return parseWhile(tokens, i)
     if (t.type === 'FOR') return parseFor(tokens, i)
+    if (t.type === 'FOREACH') return parseForeach(tokens, i)
     if (t.type === 'RETURN') return parseReturn(tokens, i)
     if (t.type === 'BREAK') return [{ type: 'break' }, i + 1]
     if (t.type === 'CONTINUE') return [{ type: 'continue' }, i + 1]
@@ -562,7 +568,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'ELSE') {
         throw new SyntaxError(`SyntaxError: unexpected "else"${t.pos !== undefined ? showPos(t.pos) : ""}`)
     }
-    if (t.type === 'IDENTIFIER' || t.type === 'THIS' || t.type === 'PRIVATE_NAME' || t.type === 'NOT' || t.type === 'NUMBER' || t.type === 'STRING' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE' || t.type === 'NEW' || (t.type === 'SYMBOL' && (t.value === '(' || t.value === '-' || t.value === '++' || t.value === '--'))) {
+    if (t.type === 'IDENTIFIER' || t.type === 'THIS' || t.type === 'FUNC_CALL' || t.type === 'PRIVATE_NAME' || t.type === 'NOT' || t.type === 'NUMBER' || t.type === 'STRING' || t.type === 'CHAR' || t.type === 'TRUE' || t.type === 'FALSE' || t.type === 'NEW' || (t.type === 'SYMBOL' && (t.value === '(' || t.value === '-' || t.value === '++' || t.value === '--'))) {
         return parseExprStatement(tokens, i)
     }
     throw new SyntaxError(`SyntaxError: unexpected token: ${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}`)
@@ -587,15 +593,8 @@ const parseExprStatement = (tokens, i) => {
     if (expr.type === 'FUNC_CALL') return [{ type: 'func-call', name: expr.name, args: expr.args }, k]
     if (expr.type === 'PROP_CALL') return [{ type: 'method-call', target: expr.target, method: expr.method, args: expr.args }, k]
     if (expr.type === 'NEW') return [{ type: 'new-call', name: expr.name, args: expr.args }, k]
+    if (expr.type === 'CALL') return [{ type: 'call-statement', callee: expr.callee, args: expr.args }, k]
     throw new SyntaxError(`SyntaxError: expected assignment or call${nt && nt.pos !== undefined ? showPos(nt.pos) : ""}`)
-}
-
-const defaultFor = (prefix) => {
-    if (prefix === 'bool') return { type: 'FALSE' }
-    if (prefix === 'list' || prefix === 'array') return { type: 'LIST', items: [] }
-    if (prefix === 'object') return { type: 'OBJECT', props: [] }
-    if (prefix.startsWith('str') || prefix === 'char' || prefix === 'base64') return { type: 'STRING', value: '' }
-    return { type: 'NUMBER', value: '0' }
 }
 
 const parseVarCreate = (tokens, i) => {
@@ -609,6 +608,26 @@ const parseVarCreate = (tokens, i) => {
         k = k2
     }
     return [{ type: 'var-create', prefix, name, value }, k]
+}
+
+const defaultFor = (prefix) => {
+    switch (prefix) {
+        case 'str':
+        case 'str8': case 'str16': case 'str24': case 'str32':
+        case 'str40': case 'str48': case 'str56': case 'str64':
+        case 'char':
+        case 'base64':
+            return { type: 'STRING', value: '' }
+        case 'bool':
+            return { type: 'FALSE' }
+        case 'list':
+        case 'array':
+            return { type: 'LIST', items: [] }
+        case 'object':
+            return { type: 'OBJECT', props: [] }
+        default:
+            return { type: 'NUMBER', value: '0' }
+    }
 }
 
 const parseFuncCreate = (tokens, i) => {
@@ -679,6 +698,22 @@ const parseFor = (tokens, i) => {
     }
     const [body, k3] = parseBlock(tokens, k)
     return [{ type: 'for', init, cond, body, action }, k3]
+}
+
+const parseForeach = (tokens, i) => {
+    expectSymbol(tokens, i + 1, '(')
+    const it = tokens[i + 2]
+    if (!it || it.type !== 'IDENTIFIER') {
+        throw new SyntaxError(`SyntaxError: expected variable name in foreach${it && it.pos !== undefined ? showPos(it.pos) : ""}`)
+    }
+    if (!syntax.varsNames.test(it.value)) {
+        throw new SyntaxError(`NameError: invalid name: "${it.value}"`)
+    }
+    expectSymbol(tokens, i + 3, ',')
+    const [items, k] = parseExpression(tokens, i + 4, 0, {})
+    expectSymbol(tokens, k, ')')
+    const [body, k2] = parseBlock(tokens, k + 1)
+    return [{ type: 'foreach', name: it.value, items, body }, k2]
 }
 
 const parseReturn = (tokens, i) => {
