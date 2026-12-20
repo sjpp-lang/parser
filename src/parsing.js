@@ -256,6 +256,7 @@ export const tokenize = (code) => {
         const word = code.slice(i, j)
         if (word === 'try') { tokens.push({ type: 'TRY', value: word, pos: tokStart }); i = j; continue }
         if (word === 'catch') { tokens.push({ type: 'CATCH', value: word, pos: tokStart }); i = j; continue }
+        if (word === 'throw') { tokens.push({ type: 'THROW', value: word, pos: tokStart }); i = j; continue }
         if (word === 'class') { tokens.push({ type: 'CLASS', value: word, pos: tokStart }); i = j; continue }
         if (word === 'new') { tokens.push({ type: 'NEW', value: word, pos: tokStart }); i = j; continue }
         if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
@@ -563,6 +564,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'BREAK') return [{ type: 'break' }, i + 1]
     if (t.type === 'CONTINUE') return [{ type: 'continue' }, i + 1]
     if (t.type === 'TRY') return parseTryCatch(tokens, i)
+    if (t.type === 'THROW') return parseThrow(tokens, i)
     if (t.type === 'EVENT') return parseEventCreate(tokens, i)
     if (t.type === 'SEND') return parseSend(tokens, i)
     if (t.type === 'ELSE') {
@@ -714,6 +716,15 @@ const parseForeach = (tokens, i) => {
     expectSymbol(tokens, k, ')')
     const [body, k2] = parseBlock(tokens, k + 1)
     return [{ type: 'foreach', name: it.value, items, body }, k2]
+}
+
+const parseThrow = (tokens, i) => {
+    const nt = tokens[i + 1]
+    if (!nt || nt.type === 'NL' || (nt.type === 'SYMBOL' && nt.value === '}')) {
+        throw new SyntaxError(`SyntaxError: expected a value after "throw"${nt && nt.pos !== undefined ? showPos(nt.pos) : ""}`)
+    }
+    const [v, k] = parseExpression(tokens, i + 1, 0, {})
+    return [{ type: 'throw', value: v }, k]
 }
 
 const parseReturn = (tokens, i) => {
