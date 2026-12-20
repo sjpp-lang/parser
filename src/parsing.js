@@ -150,6 +150,20 @@ export const tokenize = (code) => {
             matched = true
         }
         if (matched) continue
+        const swk = syntax.switchKeyword
+        if (swk !== undefined && code.startsWith(swk, i) && !isWordChar(code[i + swk.length] || ' ')) {
+            tokens.push({ type: 'SWITCH', value: swk, pos: tokStart })
+            i += swk.length
+            matched = true
+        }
+        if (matched) continue
+        const ckw = syntax.caseKeyword
+        if (ckw !== undefined && code.startsWith(ckw, i) && !isWordChar(code[i + ckw.length] || ' ')) {
+            tokens.push({ type: 'CASE', value: ckw, pos: tokStart })
+            i += ckw.length
+            matched = true
+        }
+        if (matched) continue
         for (const k of syntax.breakKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: 'BREAK', value: k, pos: tokStart })
@@ -575,6 +589,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'WHILE') return parseWhile(tokens, i)
     if (t.type === 'FOR') return parseFor(tokens, i)
     if (t.type === 'REPEAT') return parseRepeat(tokens, i)
+    if (t.type === 'SWITCH') return parseSwitch(tokens, i)
     if (t.type === 'FOREACH') return parseForeach(tokens, i)
     if (t.type === 'RETURN') return parseReturn(tokens, i)
     if (t.type === 'BREAK') return [{ type: 'break' }, i + 1]
@@ -686,6 +701,41 @@ const parseRepeat = (tokens, i) => {
     const [times, k] = parseCond(tokens, i + 1)
     const [body, k2] = parseBlock(tokens, k)
     return [{ type: 'repeat', times, body }, k2]
+}
+
+const parseSwitch = (tokens, i) => {
+    const [value, k] = parseCond(tokens, i + 1)
+    let j = k
+    while (tokens[j] && tokens[j].type === 'NL') j++
+    expectSymbol(tokens, j, '{')
+    j++
+    const cases = []
+    let elseBody = null
+    while (true) {
+        while (tokens[j] && tokens[j].type === 'NL') j++
+        if (tokens[j] && tokens[j].type === 'SYMBOL' && tokens[j].value === '}') { j++; break }
+        if (tokens[j] && tokens[j].type === 'ELSE') {
+            if (elseBody !== null) {
+                throw new SyntaxError(`SyntaxError: duplicate "else" in switch${tokens[j].pos !== undefined ? showPos(tokens[j].pos) : ""}`)
+            }
+            const [b, k3] = parseBlock(tokens, j + 1)
+            elseBody = b
+            j = k3
+            continue
+        }
+        if (tokens[j] && tokens[j].type === 'CASE') {
+            const [cond, k1] = parseExpression(tokens, j + 1, 0, {})
+            let kb = k1
+            while (tokens[kb] && tokens[kb].type === 'NL') kb++
+            const [b, k2] = parseBlock(tokens, kb)
+            cases.push({ cond, body: b })
+            j = k2
+            continue
+        }
+        const t = tokens[j]
+        throw new SyntaxError(`SyntaxError: expected "case", "else" or "}" in switch${t && t.pos !== undefined ? showPos(t.pos) : ""}`)
+    }
+    return [{ type: 'switch', value, cases, else: elseBody }, j]
 }
 
 const parseFor = (tokens, i) => {
