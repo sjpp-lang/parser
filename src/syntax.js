@@ -124,6 +124,8 @@ const notKeywords = ["not", "!"]
 const notKeywordsSorted = [...notKeywords].sort((a, b) => b.length - a.length)
 
 const repeatKeyword = "repeat"
+const switchKeyword = "switch"
+const caseKeyword = "case"
 
 export {
     varCreates,
@@ -152,5 +154,7 @@ export {
     breakKeywordsSorted,
     continueKeywordsSorted,
     notKeywords,
-    repeatKeyword
+    repeatKeyword,
+    switchKeyword,
+    caseKeyword
 }
