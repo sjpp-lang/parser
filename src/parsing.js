@@ -143,6 +143,13 @@ export const tokenize = (code) => {
             }
         }
         if (matched) continue
+        const rk = syntax.repeatKeyword
+        if (rk !== undefined && code.startsWith(rk, i) && !isWordChar(code[i + rk.length] || ' ')) {
+            tokens.push({ type: 'REPEAT', value: rk, pos: tokStart })
+            i += rk.length
+            matched = true
+        }
+        if (matched) continue
         for (const k of syntax.breakKeywordsSorted) {
             if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
                 tokens.push({ type: 'BREAK', value: k, pos: tokStart })
@@ -567,6 +574,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'IF') return parseIf(tokens, i)
     if (t.type === 'WHILE') return parseWhile(tokens, i)
     if (t.type === 'FOR') return parseFor(tokens, i)
+    if (t.type === 'REPEAT') return parseRepeat(tokens, i)
     if (t.type === 'FOREACH') return parseForeach(tokens, i)
     if (t.type === 'RETURN') return parseReturn(tokens, i)
     if (t.type === 'BREAK') return [{ type: 'break' }, i + 1]
@@ -672,6 +680,12 @@ const parseWhile = (tokens, i) => {
     const [cond, k] = parseCond(tokens, i + 1)
     const [body, k2] = parseBlock(tokens, k)
     return [{ type: 'while', cond, body }, k2]
+}
+
+const parseRepeat = (tokens, i) => {
+    const [times, k] = parseCond(tokens, i + 1)
+    const [body, k2] = parseBlock(tokens, k)
+    return [{ type: 'repeat', times, body }, k2]
 }
 
 const parseFor = (tokens, i) => {
