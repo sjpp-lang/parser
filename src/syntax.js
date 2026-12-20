@@ -123,6 +123,8 @@ const continueKeywordsSorted = [...continueKeywords].sort((a, b) => b.length - a
 const notKeywords = ["not", "!"]
 const notKeywordsSorted = [...notKeywords].sort((a, b) => b.length - a.length)
 
+const repeatKeyword = "repeat"
+
 export {
     varCreates,
     installTitle,
@@ -149,5 +151,6 @@ export {
     whileKeywordsSorted,
     breakKeywordsSorted,
     continueKeywordsSorted,
-    notKeywords
+    notKeywords,
+    repeatKeyword
 }
