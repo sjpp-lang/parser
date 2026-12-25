@@ -837,6 +837,11 @@ const parseEventCreate = (tokens, i) => {
 }
 
 const parseSend = (tokens, i) => {
+    if (tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && tokens[i + 1].value === '(') {
+        const name = expectName(tokens, i + 2, "send")
+        expectSymbol(tokens, i + 3, ')')
+        return [{ type: 'send', name }, i + 4]
+    }
     const name = expectName(tokens, i + 1, "send")
     return [{ type: 'send', name }, i + 2]
 }
@@ -851,19 +856,28 @@ const parseImportStmt = (tokens, i) => {
 }
 
 const parseImportFrom = (tokens, i) => {
-    const name = expectName(tokens, i + 1, syntax.importTitle)
-    if (!tokens[i + 2] || tokens[i + 2].type !== 'FROM') {
-        throw new SyntaxError(`SyntaxError: expected "from" after import name${tokens[i + 2] && tokens[i + 2].pos !== undefined ? showPos(tokens[i + 2].pos) : ""}`)
+    let key = null
+    let j = i + 1
+    if (tokens[j] && tokens[j].type === 'FROM') {
+        key = 'default'
+        j++
+    } else {
+        key = expectName(tokens, j, syntax.importTitle)
+        j++
+        if (!tokens[j] || tokens[j].type !== 'FROM') {
+            throw new SyntaxError(`SyntaxError: expected "from" after import name${tokens[j] && tokens[j].pos !== undefined ? showPos(tokens[j].pos) : ""}`)
+        }
+        j++
     }
-    const mod = tokens[i + 3]
+    const mod = tokens[j]
     if (!mod || mod.type !== 'STRING') {
         throw new SyntaxError(`SyntaxError: expected module name in quotes after "from"${mod && mod.pos !== undefined ? showPos(mod.pos) : ""}`)
     }
-    if (!tokens[i + 4] || tokens[i + 4].type !== 'AS') {
-        throw new SyntaxError(`SyntaxError: expected "as" after module name${tokens[i + 4] && tokens[i + 4].pos !== undefined ? showPos(tokens[i + 4].pos) : ""}`)
+    if (!tokens[j + 1] || tokens[j + 1].type !== 'AS') {
+        throw new SyntaxError(`SyntaxError: expected "as" after module name${tokens[j + 1] && tokens[j + 1].pos !== undefined ? showPos(tokens[j + 1].pos) : ""}`)
     }
-    const alias = expectName(tokens, i + 5, syntax.asTitle)
-    return [{ type: 'import-from', key: name, module: mod.value, as: alias }, i + 6]
+    const alias = expectName(tokens, j + 2, syntax.asTitle)
+    return [{ type: 'import-from', key, module: mod.value, as: alias }, j + 3]
 }
 
 const parseClassStmt = (tokens, i) => {
