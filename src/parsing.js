@@ -17,6 +17,8 @@ const opPrec = {
 }
 const rightAssoc = new Set(["**"])
 
+const mathWordKeys = new Set(Object.keys(syntax.mathSyms))
+
 const valueKeywords = { true: 'TRUE', false: 'FALSE' }
 const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
 
@@ -281,6 +283,11 @@ export const tokenize = (code) => {
         let j = i
         while (j < len && /[A-Za-z0-9_]/.test(code[j])) j++
         const word = code.slice(i, j)
+        if (mathWordKeys.has(word)) {
+            tokens.push({ type: 'SYMBOL', value: syntax.mathSyms[word], pos: tokStart })
+            i = j
+            continue
+        }
         if (word === 'try') { tokens.push({ type: 'TRY', value: word, pos: tokStart }); i = j; continue }
         if (word === 'catch') { tokens.push({ type: 'CATCH', value: word, pos: tokStart }); i = j; continue }
         if (word === 'throw') { tokens.push({ type: 'THROW', value: word, pos: tokStart }); i = j; continue }
