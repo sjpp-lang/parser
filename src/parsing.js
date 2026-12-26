@@ -44,9 +44,14 @@ const literalHint = () => {
 const canEndStatement = (tok) => {
     if (!tok) return false
     if (['NUMBER', 'STRING', 'CHAR', 'TRUE', 'FALSE', 'IDENTIFIER',
-         'FUNC_CALL', 'THIS'].includes(tok.type)) return true
+         'FUNC_CALL', 'THIS', 'RETURN', 'THROW'].includes(tok.type)) return true
     if (tok.type === 'SYMBOL' && [')', ']', '}', '++', '--'].includes(tok.value)) return true
     return false
+}
+
+const skipNl = (tokens, i) => {
+    while (tokens[i] && tokens[i].type === 'NL') i++
+    return i
 }
 
 export const tokenize = (code) => {
@@ -84,7 +89,6 @@ export const tokenize = (code) => {
             if (code.slice(i, i + c.length) === c) {
                 i += c.length
                 while (i < len && code[i] !== '\n') i++
-                if (i < len && code[i] === '\n') i++
                 skipped = true
                 break
             }
@@ -339,7 +343,7 @@ const expectName = (tokens, i, after) => {
 const expectSymbol = (tokens, i, sym) => {
     if (i >= tokens.length || tokens[i].type !== 'SYMBOL' || tokens[i].value !== sym) {
         const t = tokens[i]
-        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}${t.pos !== undefined ? showPos(t.pos) : ""}` : "EOF"
+        const shown = t ? `${t.type}${t.value !== undefined ? ` "${t.value}"` : ""}` : "EOF"
         throw new SyntaxError(`SyntaxError: expected "${sym}" instead of: ${shown}`)
     }
 }
@@ -352,6 +356,7 @@ const parseExpression = (tokens, i, minPrec = 0, opts = {}) => {
         if (opts.stopBrace && t.value === '{') break
         const op = t.value
         if (!(op in opPrec)) break
+        if (opts.nlOk !== true && tokens[j - 1] && tokens[j - 1].type === 'NL') break
         const prec = opPrec[op]
         if (prec < minPrec) break
         j++
@@ -368,6 +373,11 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
         const t = tokens[i]
         if (t && t.type === 'PRIVATE_NAME') {
             node = { type: 'PROP', target: node, key: t.value, private: true }
+            i++
+            continue
+        }
+        // перенос строки перед "." разрешает цепочку методов с новой строки
+        if (t && t.type === 'NL' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && tokens[i + 1].value === '.') {
             i++
             continue
         }
@@ -392,7 +402,7 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
             throw new SyntaxError(`SyntaxError: expected property name after "."${nt && nt.pos !== undefined ? showPos(nt.pos) : ""}`)
         }
         if (t && t.type === 'SYMBOL' && t.value === '[') {
-            const [idx, k] = parseExpression(tokens, i + 1, 0, {})
+            const [idx, k] = parseExpression(tokens, i + 1, 0, { ...opts, nlOk: true })
             expectSymbol(tokens, k, ']')
             node = { type: 'INDEX', target: node, index: idx }
             i = k + 1
@@ -408,18 +418,26 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
             i = k
             continue
         }
+        // постфиксный ++/--: только инструкция, значения не возвращает
+        if (t && t.type === 'SYMBOL' && (t.value === '++' || t.value === '--')) {
+            if (node.type === 'VARIABLE') {
+                return [{ type: 'POST_INCDEC', op: t.value, name: node.value }, i + 1]
+            }
+            throw new SyntaxError(`SyntaxError: postfix "${t.value}" can only be applied to a variable${t.pos !== undefined ? showPos(t.pos) : ""}`)
+        }
         return [node, i]
     }
 }
 
 const parseArgsFrom = (tokens, i) => {
     const args = []
+    i = skipNl(tokens, i)
     if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') return [args, i + 1]
     while (true) {
-        const [a, k] = parseExpression(tokens, i, 0, {})
+        const [a, k] = parseExpression(tokens, i, 0, { nlOk: true })
         args.push(a)
-        i = k
-        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+        i = skipNl(tokens, k)
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i = skipNl(tokens, i + 1); continue }
         expectSymbol(tokens, i, ')')
         return [args, i + 1]
     }
@@ -457,21 +475,23 @@ const parsePrimary = (tokens, i, opts = {}) => {
         throw new SyntaxError(`SyntaxError: expected class name after "new", got: ${shown}`)
     }
     if (t.type === 'SYMBOL' && t.value === '(') {
-        const [inner, k] = parseExpression(tokens, i + 1, 0, {})
-        expectSymbol(tokens, k, ')')
-        return [inner, k + 1]
+        const k0 = skipNl(tokens, i + 1)
+        const [inner, k] = parseExpression(tokens, k0, 0, { ...opts, nlOk: true })
+        const k2 = skipNl(tokens, k)
+        expectSymbol(tokens, k2, ')')
+        return [inner, k2 + 1]
     }
     if (t.type === 'SYMBOL' && t.value === '[') {
         const items = []
-        let k = i + 1
+        let k = skipNl(tokens, i + 1)
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ']') {
             return [{ type: 'LIST', items }, k + 1]
         }
         while (true) {
-            const [item, k2] = parseExpression(tokens, k, 0, {})
+            const [item, k2] = parseExpression(tokens, k, 0, { ...opts, nlOk: true })
             items.push(item)
-            k = k2
-            if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k++; continue }
+            k = skipNl(tokens, k2)
+            if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k = skipNl(tokens, k + 1); continue }
             expectSymbol(tokens, k, ']')
             return [{ type: 'LIST', items }, k + 1]
         }
@@ -483,7 +503,7 @@ const parsePrimary = (tokens, i, opts = {}) => {
         objStack.push(t.pos)
         try {
             const props = []
-            let k = i + 1
+            let k = skipNl(tokens, i + 1)
             if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === '}') {
                 return [{ type: 'OBJECT', props }, k + 1]
             }
@@ -493,12 +513,12 @@ const parsePrimary = (tokens, i, opts = {}) => {
                     throw new SyntaxError(`SyntaxError: expected property name in object literal${kt && kt.pos !== undefined ? showPos(kt.pos) : ""}${literalHint()}`)
                 }
                 const key = kt.value
-                k++
+                k = skipNl(tokens, k + 1)
                 expectSymbol(tokens, k, ':')
-                const [v, k2] = parseExpression(tokens, k + 1, 0, {})
+                const [v, k2] = parseExpression(tokens, k + 1, 0, { nlOk: true })
                 props.push({ key, value: v })
-                k = k2
-                if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k++; continue }
+                k = skipNl(tokens, k2)
+                if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ',') { k = skipNl(tokens, k + 1); continue }
                 expectSymbol(tokens, k, '}')
                 return [{ type: 'OBJECT', props }, k + 1]
             }
@@ -538,6 +558,7 @@ const parseUnary = (tokens, i, opts = {}) => {
 
 const parseParams = (tokens, i) => {
     const params = []
+    i = skipNl(tokens, i)
     if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ')') return [params, i + 1]
     while (true) {
         if (i >= tokens.length || tokens[i].type !== 'IDENTIFIER') {
@@ -549,14 +570,15 @@ const parseParams = (tokens, i) => {
             throw new SyntaxError(`NameError: invalid parameter name: "${p}"`)
         }
         params.push(p)
-        i++
-        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i++; continue }
+        i = skipNl(tokens, i + 1)
+        if (tokens[i] && tokens[i].type === 'SYMBOL' && tokens[i].value === ',') { i = skipNl(tokens, i + 1); continue }
         expectSymbol(tokens, i, ')')
         return [params, i + 1]
     }
 }
 
 const parseBlock = (tokens, i) => {
+    i = skipNl(tokens, i)
     expectSymbol(tokens, i, '{')
     const [stmts, k] = parseStatements(tokens, i + 1, ['}'])
     if (k >= tokens.length) {
@@ -630,6 +652,9 @@ const parseExprStatement = (tokens, i) => {
     if (expr.type === 'PRE_INC' || expr.type === 'PRE_DEC') {
         return [{ type: 'incdec', name: expr.name, op: expr.type === 'PRE_INC' ? '++' : '--' }, k]
     }
+    if (expr.type === 'POST_INCDEC') {
+        return [{ type: 'incdec', name: expr.name, op: expr.op }, k]
+    }
     if (expr.type === 'FUNC_CALL') return [{ type: 'func-call', name: expr.name, args: expr.args }, k]
     if (expr.type === 'PROP_CALL') return [{ type: 'method-call', target: expr.target, method: expr.method, args: expr.args }, k]
     if (expr.type === 'NEW') return [{ type: 'new-call', name: expr.name, args: expr.args }, k]
@@ -682,7 +707,7 @@ const parseIf = (tokens, i) => {
     const [cond, k] = parseCond(tokens, i + 1)
     const [then, k2] = parseBlock(tokens, k)
     let els = null
-    let j = k2
+    let j = skipNl(tokens, k2)
     if (tokens[j] && tokens[j].type === 'ELSE') {
         j++
         if (tokens[j] && tokens[j].type === 'IF') {
@@ -690,7 +715,7 @@ const parseIf = (tokens, i) => {
             els = [nested]
             j = k3
         } else {
-            const [b, k3] = parseBlock(tokens, j)
+            const [b, k3] = parseBlock(tokens, skipNl(tokens, j))
             els = b
             j = k3
         }
@@ -700,13 +725,13 @@ const parseIf = (tokens, i) => {
 
 const parseWhile = (tokens, i) => {
     const [cond, k] = parseCond(tokens, i + 1)
-    const [body, k2] = parseBlock(tokens, k)
+    const [body, k2] = parseBlock(tokens, skipNl(tokens, k))
     return [{ type: 'while', cond, body }, k2]
 }
 
 const parseRepeat = (tokens, i) => {
     const [times, k] = parseCond(tokens, i + 1)
-    const [body, k2] = parseBlock(tokens, k)
+    const [body, k2] = parseBlock(tokens, skipNl(tokens, k))
     return [{ type: 'repeat', times, body }, k2]
 }
 
@@ -747,34 +772,38 @@ const parseSwitch = (tokens, i) => {
 
 const parseFor = (tokens, i) => {
     expectSymbol(tokens, i + 1, '(')
-    let k = i + 2
+    let k = skipNl(tokens, i + 2)
     const init = []
     while (true) {
+        if (k >= tokens.length) throw new SyntaxError(`SyntaxError: expected ";" or ")" in for statement`)
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ';') { k++; break }
         const [s, k2] = parseStatement(tokens, k)
         init.push(s)
-        k = k2
+        k = skipNl(tokens, k2)
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ';') { k++; break }
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') {
             throw new SyntaxError(`SyntaxError: expected ";" in for statement${tokens[k].pos !== undefined ? showPos(tokens[k].pos) : ""}`)
         }
     }
     let cond = null
+    k = skipNl(tokens, k)
     if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ';') {
         k++
     } else {
-        const [c, k2] = parseExpression(tokens, k, 0, {})
+        const [c, k2] = parseExpression(tokens, k, 0, { nlOk: true })
         cond = c
-        k = k2
+        k = skipNl(tokens, k2)
         expectSymbol(tokens, k, ';')
         k++
     }
     const action = []
+    k = skipNl(tokens, k)
     while (true) {
+        if (k >= tokens.length) throw new SyntaxError(`SyntaxError: expected ")" in for statement`)
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') { k++; break }
         const [s, k2] = parseStatement(tokens, k)
         action.push(s)
-        k = k2
+        k = skipNl(tokens, k2)
         if (tokens[k] && tokens[k].type === 'SYMBOL' && tokens[k].value === ')') { k++; break }
     }
     const [body, k3] = parseBlock(tokens, k)
@@ -783,18 +812,19 @@ const parseFor = (tokens, i) => {
 
 const parseForeach = (tokens, i) => {
     expectSymbol(tokens, i + 1, '(')
-    const it = tokens[i + 2]
+    const it = tokens[skipNl(tokens, i + 2)]
     if (!it || it.type !== 'IDENTIFIER') {
         throw new SyntaxError(`SyntaxError: expected variable name in foreach${it && it.pos !== undefined ? showPos(it.pos) : ""}`)
     }
     if (!syntax.varsNames.test(it.value)) {
         throw new SyntaxError(`NameError: invalid name: "${it.value}"`)
     }
-    expectSymbol(tokens, i + 3, ',')
-    const [items, k] = parseExpression(tokens, i + 4, 0, {})
-    expectSymbol(tokens, k, ')')
-    const [body, k2] = parseBlock(tokens, k + 1)
-    return [{ type: 'foreach', name: it.value, items, body }, k2]
+    expectSymbol(tokens, skipNl(tokens, i + 3), ',')
+    const [items, k] = parseExpression(tokens, skipNl(tokens, i + 4), 0, { nlOk: true })
+    const k2 = skipNl(tokens, k)
+    expectSymbol(tokens, k2, ')')
+    const [body, k3] = parseBlock(tokens, k2 + 1)
+    return [{ type: 'foreach', name: it.value, items, body }, k3]
 }
 
 const parseThrow = (tokens, i) => {
@@ -817,16 +847,17 @@ const parseReturn = (tokens, i) => {
 
 const parseTryCatch = (tokens, i) => {
     const [body, k] = parseBlock(tokens, i + 1)
-    if (!tokens[k] || tokens[k].type !== 'CATCH') {
-        throw new SyntaxError(`SyntaxError: expected "catch" after try block${tokens[k] && tokens[k].pos !== undefined ? showPos(tokens[k].pos) : ""}`)
+    const j = skipNl(tokens, k)
+    if (!tokens[j] || tokens[j].type !== 'CATCH') {
+        throw new SyntaxError(`SyntaxError: expected "catch" after try block${tokens[j] && tokens[j].pos !== undefined ? showPos(tokens[j].pos) : ""}`)
     }
-    let j = k + 1
+    let n = j + 1
     let catchVar = 'e'
-    if (tokens[j] && tokens[j].type === 'IDENTIFIER') {
-        catchVar = tokens[j].value
-        j++
+    if (tokens[n] && tokens[n].type === 'IDENTIFIER') {
+        catchVar = tokens[n].value
+        n++
     }
-    const [catchBody, k2] = parseBlock(tokens, j)
+    const [catchBody, k2] = parseBlock(tokens, n)
     return [{ type: 'try-catch', body, catchVar, catchBody }, k2]
 }
 
@@ -891,6 +922,7 @@ const parseClassStmt = (tokens, i) => {
             throw new SyntaxError(`SyntaxError: expected "}" to close class ${name}`)
         }
         const t = tokens[k]
+        if (t.type === 'NL') { k++; continue }
         if (t.type === 'SYMBOL' && t.value === '}') {
             k++
             break
