@@ -23,7 +23,11 @@ const keywordWordsSorted = syntax.keywordWordsSorted
 
 const compoundOps = new Set(syntax.compoundOps)
 
-const withSticky = (regex) => (regex.flags.includes("y") ? regex : new RegExp(regex.source, regex.flags + "y"))
+const withSticky = (regex) => {
+    const source = regex.source.replace(/^\^/, "")
+    const flags = regex.flags.includes("y") ? regex.flags : regex.flags + "y"
+    return new RegExp(source, flags)
+}
 const stringRegexSticky = withSticky(syntax.stringRegex)
 const charRegexSticky = withSticky(syntax.charRegex)
 
