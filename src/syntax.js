@@ -54,8 +54,8 @@ const comments = [
 
 const varsNames = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-const stringRegex = /^"((?:\\.|[^"\\])*)"/
-const charRegex = /^'((?:\\.|[^'\\])*)'/
+const stringRegex = /^"((?:\\.|[^"\\])*)"/y
+const charRegex = /^'((?:\\.|[^'\\])*)'/y
 const numRegex = /^[0-9\.]+$/
 
 const escapeMap = {

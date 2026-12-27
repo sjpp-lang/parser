@@ -23,6 +23,10 @@ const keywordWordsSorted = syntax.keywordWordsSorted
 
 const compoundOps = new Set(syntax.compoundOps)
 
+const withSticky = (regex) => (regex.flags.includes("y") ? regex : new RegExp(regex.source, regex.flags + "y"))
+const stringRegexSticky = withSticky(syntax.stringRegex)
+const charRegexSticky = withSticky(syntax.charRegex)
+
 const showPos = (pos) => {
     if (!src) return ''
     let line = 1
@@ -61,7 +65,6 @@ export const tokenize = (code) => {
     let i = 0
     const len = code.length
 
-    // константы — вынесены из цикла, чтобы не пересчитывать на каждом токене
     const installStr = syntax.installTitle.startsWith('#') ? syntax.installTitle : '#' + syntax.installTitle
     const importStr = syntax.importTitle.startsWith('#') ? syntax.importTitle : '#' + syntax.importTitle
 
@@ -227,7 +230,6 @@ export const tokenize = (code) => {
             }
         }
         if (matched) continue
-        // ключевые слова из syntax.js: try, catch, throw, class, new, this, as, from, foreach, true, false
         for (const word of keywordWordsSorted) {
             if (code.startsWith(word, i) && !isWordChar(code[i + word.length] || ' ')) {
                 tokens.push({ type: syntax.keywordTypes[word], value: word, pos: tokStart })
@@ -258,10 +260,9 @@ export const tokenize = (code) => {
             }
         }
         if (matched) continue
-        // строка и чар: sticky-regex матчится ровно с i, без code.slice(i)
         if (code[i] === '"') {
-            syntax.stringRegex.lastIndex = i
-            const sm = syntax.stringRegex.exec(code)
+            stringRegexSticky.lastIndex = i
+            const sm = stringRegexSticky.exec(code)
             if (sm) {
                 tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart })
                 i += sm[0].length
@@ -269,8 +270,8 @@ export const tokenize = (code) => {
             }
         }
         if (code[i] === "'") {
-            syntax.charRegex.lastIndex = i
-            const cm = syntax.charRegex.exec(code)
+            charRegexSticky.lastIndex = i
+            const cm = charRegexSticky.exec(code)
             if (cm) {
                 const ch = syntax.unescapeString(cm[1])
                 if (ch.length !== 1) {
@@ -391,7 +392,6 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
             i++
             continue
         }
-        // перенос строки перед "." разрешает цепочку методов с новой строки
         if (t && t.type === 'NL' && tokens[i + 1] && tokens[i + 1].type === 'SYMBOL' && tokens[i + 1].value === '.') {
             i++
             continue
@@ -433,7 +433,6 @@ const parsePostfix = (tokens, node, i, opts = {}) => {
             i = k
             continue
         }
-        // постфиксный ++/--: только инструкция, значения не возвращает
         if (t && t.type === 'SYMBOL' && (t.value === '++' || t.value === '--')) {
             if (node.type === 'VARIABLE') {
                 return [{ type: 'POST_INCDEC', op: t.value, name: node.value }, i + 1]
