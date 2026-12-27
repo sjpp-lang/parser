@@ -129,6 +129,22 @@ const caseKeyword = "case"
 
 const compoundOps = ["+=", "-=", "*=", "/=", "%="]
 
+const keywordTypes = {
+    "try": "TRY",
+    "catch": "CATCH",
+    "throw": "THROW",
+    "class": "CLASS",
+    "new": "NEW",
+    "this": "THIS",
+    "as": "AS",
+    "from": "FROM",
+    "foreach": "FOREACH",
+    "true": "TRUE",
+    "false": "FALSE"
+}
+
+const keywordWordsSorted = Object.keys(keywordTypes).sort((a, b) => b.length - a.length)
+
 export {
     varCreates,
     installTitle,
@@ -159,5 +175,7 @@ export {
     repeatKeyword,
     switchKeyword,
     caseKeyword,
-    compoundOps
+    compoundOps,
+    keywordTypes,
+    keywordWordsSorted
 }
