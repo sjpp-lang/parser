@@ -22,6 +22,8 @@ const mathWordKeys = new Set(Object.keys(syntax.mathSyms))
 const valueKeywords = { true: 'TRUE', false: 'FALSE' }
 const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
 
+const compoundOps = new Set(syntax.compoundOps)
+
 const showPos = (pos) => {
     if (!src) return ''
     let line = 1
@@ -317,6 +319,15 @@ export const tokenize = (code) => {
         if (code.startsWith('**', i)) { tokens.push({ type: 'SYMBOL', value: '**', pos: tokStart }); i += 2; continue }
         if (code.startsWith('++', i)) { tokens.push({ type: 'SYMBOL', value: '++', pos: tokStart }); i += 2; continue }
         if (code.startsWith('--', i)) { tokens.push({ type: 'SYMBOL', value: '--', pos: tokStart }); i += 2; continue }
+        for (const op of syntax.compoundOps) {
+            if (code.startsWith(op, i)) {
+                tokens.push({ type: 'SYMBOL', value: op, pos: tokStart })
+                i += op.length
+                matched = true
+                break
+            }
+        }
+        if (matched) continue
         if ('=(){};,+-*/%!<>[]:'.includes(code[i])) {
             tokens.push({ type: 'SYMBOL', value: code[i], pos: tokStart })
             i++
@@ -644,6 +655,13 @@ const parseExprStatement = (tokens, i) => {
         if (expr.type === 'VARIABLE') return [{ type: 'assign', name: expr.value, value }, k2]
         if (expr.type === 'PROP') return [{ type: 'prop-assign', target: expr, value }, k2]
         if (expr.type === 'INDEX') return [{ type: 'index-assign', target: expr, value }, k2]
+        throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
+    }
+    if (nt && nt.type === 'SYMBOL' && compoundOps.has(nt.value)) {
+        const [value, k2] = parseExpression(tokens, k + 1, 0, {})
+        if (expr.type === 'VARIABLE') return [{ type: 'compound-assign', op: nt.value, name: expr.value, value }, k2]
+        if (expr.type === 'PROP') return [{ type: 'compound-assign', op: nt.value, target: expr, value }, k2]
+        if (expr.type === 'INDEX') return [{ type: 'compound-assign', op: nt.value, target: expr, value }, k2]
         throw new SyntaxError(`SyntaxError: cannot assign to this expression`)
     }
     if (nt && nt.type === 'SYMBOL' && (nt.value === '++' || nt.value === '--') && expr.type === 'VARIABLE') {

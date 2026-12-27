@@ -127,6 +127,8 @@ const repeatKeyword = "repeat"
 const switchKeyword = "switch"
 const caseKeyword = "case"
 
+const compoundOps = ["+=", "-=", "*=", "/=", "%="]
+
 export {
     varCreates,
     installTitle,
@@ -156,5 +158,6 @@ export {
     notKeywords,
     repeatKeyword,
     switchKeyword,
-    caseKeyword
+    caseKeyword,
+    compoundOps
 }
