@@ -19,8 +19,7 @@ const rightAssoc = new Set(["**"])
 
 const mathWordKeys = new Set(Object.keys(syntax.mathSyms))
 
-const valueKeywords = { true: 'TRUE', false: 'FALSE' }
-const valueKeywordsSorted = Object.keys(valueKeywords).sort((a, b) => b.length - a.length)
+const keywordWordsSorted = syntax.keywordWordsSorted
 
 const compoundOps = new Set(syntax.compoundOps)
 
@@ -62,6 +61,10 @@ export const tokenize = (code) => {
     let i = 0
     const len = code.length
 
+    // константы — вынесены из цикла, чтобы не пересчитывать на каждом токене
+    const installStr = syntax.installTitle.startsWith('#') ? syntax.installTitle : '#' + syntax.installTitle
+    const importStr = syntax.importTitle.startsWith('#') ? syntax.importTitle : '#' + syntax.importTitle
+
     while (i < len) {
         if (code[i] === ' ' || code[i] === '\t' || code[i] === '\r') {
             i++
@@ -74,14 +77,12 @@ export const tokenize = (code) => {
             continue
         }
         const tokStart = i
-        const installStr = syntax.installTitle.startsWith('#') ? syntax.installTitle : '#' + syntax.installTitle
-        if (code.startsWith(installStr, i)) {
+        if (code.startsWith(installStr, i) && !isWordChar(code[i + installStr.length] || ' ')) {
             tokens.push({ type: 'IMPORT', value: installStr, pos: tokStart })
             i += installStr.length
             continue
         }
-        const importStr = syntax.importTitle.startsWith('#') ? syntax.importTitle : '#' + syntax.importTitle
-        if (code.startsWith(importStr, i)) {
+        if (code.startsWith(importStr, i) && !isWordChar(code[i + importStr.length] || ' ')) {
             tokens.push({ type: 'IMPORT_FROM', value: importStr, pos: tokStart })
             i += importStr.length
             continue
@@ -226,10 +227,11 @@ export const tokenize = (code) => {
             }
         }
         if (matched) continue
-        for (const k of valueKeywordsSorted) {
-            if (code.startsWith(k, i) && !isWordChar(code[i + k.length] || ' ')) {
-                tokens.push({ type: valueKeywords[k], value: k, pos: tokStart })
-                i += k.length
+        // ключевые слова из syntax.js: try, catch, throw, class, new, this, as, from, foreach, true, false
+        for (const word of keywordWordsSorted) {
+            if (code.startsWith(word, i) && !isWordChar(code[i + word.length] || ' ')) {
+                tokens.push({ type: syntax.keywordTypes[word], value: word, pos: tokStart })
+                i += word.length
                 matched = true
                 break
             }
@@ -256,17 +258,28 @@ export const tokenize = (code) => {
             }
         }
         if (matched) continue
-        const sm = code.slice(i).match(syntax.stringRegex)
-        if (sm && sm.index === 0) { tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart }); i += sm[0].length; continue }
-        const cm = code.slice(i).match(syntax.charRegex)
-        if (cm && cm.index === 0) {
-            const ch = syntax.unescapeString(cm[1])
-            if (ch.length !== 1) {
-                throw new SyntaxError(`SyntaxError: char literal must contain exactly one character${showPos(tokStart)}`)
+        // строка и чар: sticky-regex матчится ровно с i, без code.slice(i)
+        if (code[i] === '"') {
+            syntax.stringRegex.lastIndex = i
+            const sm = syntax.stringRegex.exec(code)
+            if (sm) {
+                tokens.push({ type: 'STRING', value: syntax.unescapeString(sm[1]), pos: tokStart })
+                i += sm[0].length
+                continue
             }
-            tokens.push({ type: 'CHAR', value: ch, pos: tokStart })
-            i += cm[0].length
-            continue
+        }
+        if (code[i] === "'") {
+            syntax.charRegex.lastIndex = i
+            const cm = syntax.charRegex.exec(code)
+            if (cm) {
+                const ch = syntax.unescapeString(cm[1])
+                if (ch.length !== 1) {
+                    throw new SyntaxError(`SyntaxError: char literal must contain exactly one character${showPos(tokStart)}`)
+                }
+                tokens.push({ type: 'CHAR', value: ch, pos: tokStart })
+                i += cm[0].length
+                continue
+            }
         }
         if (code[i] === '.' && /[A-Za-z_#]/.test(code[i + 1] || ' ')) {
             tokens.push({ type: 'SYMBOL', value: '.', pos: tokStart })
@@ -294,15 +307,6 @@ export const tokenize = (code) => {
             i = j
             continue
         }
-        if (word === 'try') { tokens.push({ type: 'TRY', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'catch') { tokens.push({ type: 'CATCH', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'throw') { tokens.push({ type: 'THROW', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'class') { tokens.push({ type: 'CLASS', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'new') { tokens.push({ type: 'NEW', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'this') { tokens.push({ type: 'THIS', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'as') { tokens.push({ type: 'AS', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'from') { tokens.push({ type: 'FROM', value: word, pos: tokStart }); i = j; continue }
-        if (word === 'foreach') { tokens.push({ type: 'FOREACH', value: word, pos: tokStart }); i = j; continue }
         if (syntax.varsNames.test(word)) {
             tokens.push({ type: 'IDENTIFIER', value: word, pos: tokStart })
             i = j
