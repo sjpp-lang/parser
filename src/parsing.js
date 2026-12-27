@@ -636,6 +636,7 @@ const parseStatement = (tokens, i) => {
     if (t.type === 'WHILE') return parseWhile(tokens, i)
     if (t.type === 'FOR') return parseFor(tokens, i)
     if (t.type === 'REPEAT') return parseRepeat(tokens, i)
+    if (t.type === 'WAIT') return parseWait(tokens, i)
     if (t.type === 'SWITCH') return parseSwitch(tokens, i)
     if (t.type === 'FOREACH') return parseForeach(tokens, i)
     if (t.type === 'RETURN') return parseReturn(tokens, i)
@@ -758,6 +759,11 @@ const parseRepeat = (tokens, i) => {
     const [times, k] = parseCond(tokens, i + 1)
     const [body, k2] = parseBlock(tokens, skipNl(tokens, k))
     return [{ type: 'repeat', times, body }, k2]
+}
+
+const parseWait = (tokens, i) => {
+    const [ms, k] = parseCond(tokens, i + 1)
+    return [{ type: 'wait', ms }, k]
 }
 
 const parseSwitch = (tokens, i) => {

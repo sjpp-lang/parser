@@ -140,7 +140,8 @@ const keywordTypes = {
     "from": "FROM",
     "foreach": "FOREACH",
     "true": "TRUE",
-    "false": "FALSE"
+    "false": "FALSE",
+    "wait": "WAIT"
 }
 
 const keywordWordsSorted = Object.keys(keywordTypes).sort((a, b) => b.length - a.length)
